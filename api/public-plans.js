@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto';
 import { fetchPublishedPlanRecords, parseStoredQuote } from './_airtable.js';
 import { decodePlanPayload, encodePlanPayload } from '../src/planUrls.js';
 import { priceValidity } from '../src/estimateValidity.js';
+import previewAssets from './_plan-preview-assets.js';
+import { renderPlanPreview } from './_plan-preview.js';
 
 const plannerOrigin = 'https://closetswarehouse-builder.vercel.app';
 
@@ -14,6 +17,23 @@ const names = {
   S2D: 'shelving with two drawers', S7: 'seven-level shelving', S8: 'eight-level shelving',
   PN: 'pantry shelving', PN2D: 'pantry shelving with two drawers',
 };
+
+function decodeThumbnail(value) {
+  if (!/^[A-Za-z0-9_-]{1,8192}$/.test(value)) return null;
+  try {
+    const groups = JSON.parse(Buffer.from(value, 'base64url'));
+    if (!Array.isArray(groups) || groups.length < 1 || groups.length > walls.length) return null;
+    const valid = groups.every((group) =>
+      group && [72, 84, 96].includes(group.height)
+      && (group.wall === undefined || walls.includes(group.wall))
+      && Array.isArray(group.towers) && group.towers.length > 0 && group.towers.length <= 64
+      && group.towers.every((tower) => tower && Object.hasOwn(names, tower.code) && [18, 24, 30].includes(tower.width))
+    );
+    return valid ? groups : null;
+  } catch {
+    return null;
+  }
+}
 const list = new Intl.ListFormat('en-US');
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const inches = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
@@ -134,6 +154,7 @@ export function summarizePublishedPlan(record) {
   if (!Number.isFinite(createdAt) || createdAt < Date.parse('2026-08-01T00:00:00Z')) return null;
   const publicPlan = publicLayout(layout, quote, groups, walkIn, length);
   const payload = encodePlanPayload(publicPlan);
+  const previewHash = createHash('sha256').update(payload).digest('hex').slice(0, 24);
   const plannerPayload = encodePlanPayload({ ...publicPlan, extraParts: savedExtraParts(layout, quote) });
   const planner = `${plannerOrigin}${walkIn ? '/walkin.html' : '/'}`;
   return {
@@ -141,6 +162,9 @@ export function summarizePublishedPlan(record) {
     price: Number.isFinite(price) && price > 0 ? price : null,
     createdAt: new Date(createdAt).toISOString(),
     drawingUrl: `${planner}?publicDrawing=1#${payload}`,
+    previewUrl: previewAssets.has(previewHash)
+      ? `${plannerOrigin}/plan-previews/${previewHash}.webp`
+      : `${plannerOrigin}/api/public-plans?thumbnail=${Buffer.from(JSON.stringify(groups)).toString('base64url')}`,
     plannerUrl: `${planner}?estimate=1&recentPlanEmbed=1&plan=${plannerPayload}`,
   };
 }
@@ -157,7 +181,7 @@ const styles = `
   .recent-plans .plan-body{padding:1rem 1.25rem}
   .recent-plans iframe{display:block;width:100%;border:0;background:#faf9f5}
   .recent-plans .plan-drawing-frame{height:auto;aspect-ratio:16/10}
-  .recent-plans .plan-grid .plan-drawing-frame{pointer-events:none}
+  .recent-plans .plan-card-image{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:contain;background:#faf9f5}
   .recent-plans .plan-view-frame{height:max(85vh,38rem)}
   .recent-plans .plan-detail{max-width:52rem;margin-top:1rem}
   .recent-plans .plan-facts{margin:1rem 0;padding:.75rem;background:#f6f6f1;border-radius:.375rem;line-height:1.4}
@@ -173,9 +197,10 @@ function planTitle({ type, length, towerCount, price }) {
   return `${type} closet · ${inches.format(length)} in total closet width · ${towerCount} ${towerCount === 1 ? 'tower' : 'towers'} · ${price === null ? 'Price unavailable' : money.format(price)}`;
 }
 
-function planCard(plan, href, detail = false) {
-  const drawingUrl = plan.drawingUrl.replace('#', detail ? '&interactive=1#' : '&thumbnail=1#');
-  const drawing = `<iframe class="plan-drawing-frame" src="${escapeHtml(drawingUrl)}" title="3D preview for plan ${plan.id}"${detail ? '' : ' loading="lazy" tabindex="-1"'}></iframe>`;
+function planCard(plan, href, detail = false, lazy = false) {
+  const drawing = detail
+    ? `<iframe class="plan-drawing-frame" src="${escapeHtml(plan.drawingUrl.replace('#', '&interactive=1#'))}" title="3D preview for plan ${plan.id}"></iframe>`
+    : `<img class="plan-card-image" src="${escapeHtml(plan.previewUrl)}" alt="3D preview for plan ${plan.id}" width="640" height="400" decoding="async"${lazy ? ' loading="lazy"' : ''}>`;
   const validity = plan.price === null ? '' : priceValidity(plan, plan.id);
   return `<article${detail ? ' class="plan-detail"' : ''}>${drawing}<div class="plan-body">
     ${detail ? '' : `<h2><a href="${escapeHtml(href)}">${escapeHtml(planTitle(plan))}</a></h2>`}
@@ -249,6 +274,30 @@ export function createPublicPlansHandler(env = process.env, lookup = fetchPublis
     }
 
     const request = new URL(req.url, 'http://localhost');
+    const thumbnail = request.searchParams.get('thumbnail');
+    if (thumbnail !== null) {
+      const groups = decodeThumbnail(thumbnail);
+      if (!groups) {
+        res.statusCode = 404;
+        return res.end();
+      }
+      try {
+        const { default: sharp } = await import('sharp');
+        const image = await sharp(Buffer.from(renderPlanPreview(groups)))
+          .resize(640, 400, { fit: 'contain', background: '#f1eee6' })
+          .webp({ quality: 78 })
+          .toBuffer();
+        res.setHeader('Content-Type', 'image/webp');
+        res.setHeader('Content-Length', image.length);
+        res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        return res.end(req.method === 'HEAD' ? undefined : image);
+      } catch (error) {
+        console.error('Recent Plans thumbnail failed', error.message);
+        res.statusCode = 503;
+        return res.end();
+      }
+    }
     const pathId = request.pathname.match(/\/recent-plans\/([^/]+)\/?$/)?.[1];
     const planId = (request.searchParams.get('planid') ?? pathId ?? '').toUpperCase();
     const showPlan = request.searchParams.get('view') === '1';
@@ -296,7 +345,7 @@ export function createPublicPlansHandler(env = process.env, lookup = fetchPublis
         title: 'Recent Plans', description,
         canonical: storefront && `${base}${offset ? `?after=${encodeURIComponent(offset)}` : ''}`,
         content: `<p>${description}</p>
-          ${plans.length ? `<div class="plan-grid">${plans.map((plan) => planCard(plan, link(plan.id))).join('')}</div>` : '<p>No published plans on this page.</p>'}
+          ${plans.length ? `<div class="plan-grid">${plans.map((plan, index) => planCard(plan, link(plan.id), false, index >= 3)).join('')}</div>` : '<p>No published plans on this page.</p>'}
           ${pagination ? `<nav class="plan-pagination" aria-label="Recent Plans pagination">${pagination}</nav>` : ''}`,
       });
     } catch (error) {
