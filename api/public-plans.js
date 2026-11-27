@@ -164,7 +164,7 @@ export function summarizePublishedPlan(record) {
     drawingUrl: `${planner}?publicDrawing=1#${payload}`,
     previewUrl: previewAssets.has(previewHash)
       ? `${plannerOrigin}/plan-previews/${previewHash}.webp`
-      : `${plannerOrigin}/api/public-plans?thumbnail=${Buffer.from(JSON.stringify(groups)).toString('base64url')}`,
+      : null,
     plannerUrl: `${planner}?estimate=1&recentPlanEmbed=1&plan=${plannerPayload}`,
   };
 }
@@ -181,6 +181,7 @@ const styles = `
   .recent-plans .plan-body{padding:1rem 1.25rem}
   .recent-plans iframe{display:block;width:100%;border:0;background:#faf9f5}
   .recent-plans .plan-drawing-frame{height:auto;aspect-ratio:16/10}
+  .recent-plans .plan-grid .plan-drawing-frame{pointer-events:none}
   .recent-plans .plan-card-image{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:contain;background:#faf9f5}
   .recent-plans .plan-view-frame{height:max(85vh,38rem)}
   .recent-plans .plan-detail{max-width:52rem;margin-top:1rem}
@@ -198,9 +199,11 @@ function planTitle({ type, length, towerCount, price }) {
 }
 
 function planCard(plan, href, detail = false, lazy = false) {
-  const drawing = detail
-    ? `<iframe class="plan-drawing-frame" src="${escapeHtml(plan.drawingUrl.replace('#', '&interactive=1#'))}" title="3D preview for plan ${plan.id}"></iframe>`
-    : `<img class="plan-card-image" src="${escapeHtml(plan.previewUrl)}" alt="3D preview for plan ${plan.id}" width="640" height="400" decoding="async"${lazy ? ' loading="lazy"' : ''}>`;
+  const loading = lazy ? ' loading="lazy"' : '';
+  const drawingMode = detail ? 'interactive' : 'thumbnail';
+  const drawing = plan.previewUrl && !detail
+    ? `<img class="plan-card-image" src="${escapeHtml(plan.previewUrl)}" alt="3D preview for plan ${plan.id}" width="640" height="400" decoding="async"${loading}>`
+    : `<iframe class="plan-drawing-frame" src="${escapeHtml(plan.drawingUrl.replace('#', `&${drawingMode}=1#`))}" title="3D preview for plan ${plan.id}"${loading}${detail ? '' : ' tabindex="-1"'}></iframe>`;
   const validity = plan.price === null ? '' : priceValidity(plan, plan.id);
   return `<article${detail ? ' class="plan-detail"' : ''}>${drawing}<div class="plan-body">
     ${detail ? '' : `<h2><a href="${escapeHtml(href)}">${escapeHtml(planTitle(plan))}</a></h2>`}
