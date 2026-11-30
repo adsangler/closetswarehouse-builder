@@ -11,9 +11,24 @@
 
   const iframe = document.querySelector('.cw-designer-fullwidth iframe');
   if (!iframe) return;
+  const utmParameters = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(window.location.search)) {
+    if (/^utm_[a-z0-9_]+$/i.test(key) && value) utmParameters.append(key, value);
+  }
+  const utmQuery = utmParameters.toString();
+  const announceQuoteUtm = () => {
+    if (utmQuery) iframe.contentWindow?.postMessage({
+      type: 'cw-planner-quote-utm',
+      utmParameters: utmQuery,
+    }, plannerOrigin);
+  };
   const announce = () => iframe.contentWindow?.postMessage({ type: 'cw-planner-analytics-ready' }, plannerOrigin);
   window.addEventListener('message', ({ origin, source, data }) => {
     if (origin !== plannerOrigin || source !== iframe.contentWindow) return;
+    if (data?.type === 'cw-planner-quote-utm-ready') {
+      announceQuoteUtm();
+      return;
+    }
     if (data?.type === 'cw-planner-analytics-ready') {
       announce();
       return;
@@ -31,5 +46,6 @@
       page_referrer: window.location.origin + window.location.pathname,
     });
   });
+  announceQuoteUtm();
   announce();
 })();

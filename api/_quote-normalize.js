@@ -1,3 +1,4 @@
+import { filterUtmParameters } from '../src/quoteUtm.js';
 import { validateExtraPartQuantities } from '../src/extraPartQuantities.js';
 import { publicEstimate, quoteCreatedAt } from '../src/estimateValidity.js';
 import { encodePlanPayload, decodePlanPayload } from '../src/planUrls.js';
@@ -164,6 +165,7 @@ export function normalizeQuoteSubmission(rawQuote = {}, { quoteId, submittedAt }
     ...rawQuote,
     quoteId,
     submittedAt,
+    utmParameters: filterUtmParameters(rawQuote.utmParameters),
     customer: {
       firstName: cleanText(rawQuote.customer?.firstName, 80),
       lastName: cleanText(rawQuote.customer?.lastName, 80),

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAirtableQuoteWithDiagnostics, updateAirtableQuoteShopifyCustomer, parseStoredQuote, fetchAirtableQuoteByReference } from '../api/_airtable.js';
+import { normalizeQuoteSubmission } from '../api/_quote-normalize.js';
 process.env.AIRTABLE_TOKEN = 'test-token';
 process.env.AIRTABLE_BASE_ID = 'test-base';
 const plan = { quoteId: 'test', customer: { email: 'test@example.com' }, planUrl: 'https://closetswarehouse.com/pages/walk-in-closet-planner?plan=test', modules: [{ code: 'DH', width: 24 }], drawings: [] };
@@ -58,6 +59,35 @@ test('Shopify customer linking only updates customer fields', async () => {
     return response(200, { id: 'rec-test' });
   });
   assert.ok(await updateAirtableQuoteShopifyCustomer('rec-test', plan, { customerId: 'customer-test', customerEmail: 'test@example.com' }));
+});
+test('quotes save only UTM parameters in the Airtable column and quote JSON', async () => {
+  const quote = normalizeQuoteSubmission({
+    ...plan,
+    utmParameters: '?utm_source=google&utm_campaign=Closet%20Sale&plan=private&utm_term=a%2Bb',
+  }, { quoteId: plan.quoteId });
+  const expected = 'utm_source=google&utm_campaign=Closet+Sale&utm_term=a%2Bb';
+  mock((url, options) => {
+    const fields = JSON.parse(options.body).fields;
+    assert.equal(fields['UTM Parameters'], expected);
+    assert.equal(parseStoredQuote(fields['Quote JSON']).utmParameters, expected);
+    return response(200, { id: 'rec-test', fields });
+  });
+  assert.equal((await createAirtableQuoteWithDiagnostics(quote)).mode, 'enriched');
+});
+test('a quote still saves with its JSON if the UTM column is missing', async () => {
+  const quote = { ...plan, utmParameters: 'utm_source=google' };
+  let calls = 0;
+  mock((url, options) => {
+    const fields = JSON.parse(options.body).fields;
+    if (++calls === 1) {
+      return response(422, { error: { type: 'UNKNOWN_FIELD_NAME', message: 'Unknown field name: "UTM Parameters"' } });
+    }
+    assert.equal(fields['UTM Parameters'], undefined);
+    assert.equal(parseStoredQuote(fields['Quote JSON']).utmParameters, quote.utmParameters);
+    return response(200, { id: 'rec-test', fields });
+  });
+  assert.equal((await createAirtableQuoteWithDiagnostics(quote)).mode, 'enriched');
+  assert.equal(calls, 2);
 });
 test('auth errors do not retry or report success', async () => {
   let calls = 0;

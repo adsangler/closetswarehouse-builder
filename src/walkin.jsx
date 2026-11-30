@@ -2,6 +2,7 @@ import { isPositiveWholeQuantity, validateExtraPartQuantities } from './extraPar
 import PlanDetailsFields from './PlanDetailsFields';
 import PriceValidity from './PriceValidity.jsx';
 import { initAnalytics, trackPlannerEvent } from './analytics.js';
+import { captureQuoteUtm, initQuoteUtm } from './quoteUtm.js';
 import { adjustableShelfCount, shelfTowerFixedShelves } from './shelfCounts.js';
 import { aggregatePartsBySku, buildPickList, pickListGroups, comparePickParts } from './pickList.js';
 import { buildDetailedWalkInParts } from './partList.js';
@@ -2796,6 +2797,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
+          utmParameters: captureQuoteUtm(),
           planType: 'walk-in',
           customer,
           roomName: room.roomName || '',
@@ -3115,6 +3117,7 @@ function SummaryPanel({ setRoomName, room, corners, runs, evaluation, pricing, e
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
+          utmParameters: captureQuoteUtm(),
           planType: 'walk-in',
           customer,
           roomName: room.roomName || '',
@@ -3610,7 +3613,8 @@ if (new URLSearchParams(window.location.search).get('publicDrawing') === '1') {
     <TopDownPlan room={room} runs={runs} corners={corners} evaluation={evaluatePlan(room, corners, runs)} />
   )} render3D={(plan, thumbnail) => <WalkIn3DPreview {...plan} compact thumbnail={thumbnail} />} />);
 } else {
-  initAnalytics();
+  initQuoteUtm();
+initAnalytics();
   root.render(<React.StrictMode>
     <PlannerSiteLayout>
       <ShapePlannerApp />

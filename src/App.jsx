@@ -2,6 +2,7 @@ import { isPositiveWholeQuantity, validateExtraPartQuantities } from './extraPar
 import PlanDetailsFields from './PlanDetailsFields';
 import PriceValidity from './PriceValidity.jsx';
 import { trackPlannerEvent } from './analytics.js';
+import { captureQuoteUtm } from './quoteUtm.js';
 import { buildTowerLayout } from './towerLayout.js';
 import { aggregatePartsBySku, buildPickList, pickListGroups, comparePickParts } from './pickList.js';
 import { buildDetailedReachInParts } from './partList.js';
@@ -2643,6 +2644,7 @@ function MatchPanel({ setRoomName, evaluation, modules, planDetails, extraParts,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...planDetails,
+          utmParameters: captureQuoteUtm(),
           customer,
           materials: [
             ...buildDetailedReachInParts(modules, planDetails.height),
@@ -2854,6 +2856,7 @@ function OrderReviewPanel({ setRoomName, evaluation, modules, planDetails, onBac
         },
         body: JSON.stringify({
           ...planDetails,
+          utmParameters: captureQuoteUtm(),
           customer,
           materials,
           planType: 'reach-in',
@@ -3018,6 +3021,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
         },
         body: JSON.stringify({
           ...planDetails,
+          utmParameters: captureQuoteUtm(),
           customer,
           materials: [...parts.map(({ category, sku, name, quantity, details }) => ({ category, sku, name, quantity, details })), ...extraParts.map((item) => ({ category: 'Added parts', sku: item.sku, name: item.name, quantity: item.quantity, details: `${item.width ? `${item.width}\" · ` : ''}${money(item.price)} each` }))],
           extraParts,

@@ -318,6 +318,7 @@ function buildEnrichedQuoteFields(quote, shopifyCustomer = null) {
       [fieldNames.planUrl]: quote.planUrl,
       [fieldNames.planType]: quote.planType || quote.internalType || 'closet plan',
       [fieldNames.submittedAt]: quote.submittedAt,
+      'UTM Parameters': quote.utmParameters,
       [fieldNames.shopifyCustomerId]: shopifyCustomer?.customerId,
       [fieldNames.shopifyCustomerEmail]: shopifyCustomer?.customerEmail,
     }),
@@ -364,10 +365,19 @@ export async function createAirtableQuoteWithDiagnostics(quote) {
     const payload = {
       fields: buildEnrichedQuoteFields(quote),
     };
-    const enrichedResult = await airtableRequest(config, '', {
+    let enrichedResult = await airtableRequest(config, '', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+
+    if (!enrichedResult.response.ok && payload.fields['UTM Parameters']
+      && /Unknown field name.*UTM Parameters/i.test(getAirtableErrorMessage(enrichedResult.payload, enrichedResult.text))) {
+      delete payload.fields['UTM Parameters'];
+      enrichedResult = await airtableRequest(config, '', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
 
     if (enrichedResult.response.ok) {
       return { record: enrichedResult.payload, mode: 'enriched' };
