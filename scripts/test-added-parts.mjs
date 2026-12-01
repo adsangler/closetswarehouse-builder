@@ -6,6 +6,9 @@ import handler from '../api/planner-parts.js';
 import { buildResolvedParts } from '../api/_part-pricing.js';
 
 const selections = [
+  ['filler84', 0, 'FI-3-84-W'], ['filler96', 0, 'FI-3-96-W'],
+  ['bridge', 0, 'BR-12-14-W'],
+  ['bridgeKitBracket', 0, 'WLB-S-1'],
   ['shelf', 18, 'SH-18-14-W'], ['shelf', 24, 'SH-24-14-W'], ['shelf', 30, 'SH-30-14-W'],
   ['rod', 18, 'RK-18-S'], ['rod', 24, 'RK-24-S'], ['rod', 30, 'RK-30-S'],
   ['shelfPins', 0, 'PIN-20-S'], ['rafix', 0, 'CAMKIT-10-W'],
@@ -51,12 +54,13 @@ test('every selection in both planners resolves to a catalog entry with its own 
     const res = { setHeader() {}, end(body) { payload = JSON.parse(body); } };
     await handler({ method: 'GET' }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(payload.records.length, 12);
+    assert.equal(payload.records.length, selections.length);
     for (const file of ['src/App.jsx', 'src/walkin.jsx']) {
       const source = readFileSync(file, 'utf8');
       const match = source.match(/function getExtraPartSku\(type, width\) \{[\s\S]*?\n\}/);
       assert.ok(match, file);
       const resolve = vm.runInNewContext(`(${match[0]})`);
+      assert.equal(resolve('bridgeKit', 0), 'BR-12-14-W');
       for (const [index, [type, width, sku]] of selections.entries()) {
         assert.equal(resolve(type, width), sku, `${file}: ${type} ${width}`);
         const product = payload.records.find(record => record.sku === resolve(type, width));

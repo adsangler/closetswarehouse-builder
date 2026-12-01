@@ -1,4 +1,4 @@
-import { isPositiveWholeQuantity, validateExtraPartQuantities } from './extraPartQuantities.js';
+import { bridgeBracketQuantity, bridgeBracketSku, isPositiveWholeQuantity, maxExtraPartQuantity, validateExtraPartQuantities } from './extraPartQuantities.js';
 import PlanDetailsFields from './PlanDetailsFields';
 import PriceValidity from './PriceValidity.jsx';
 import { initAnalytics, trackPlannerEvent } from './analytics.js';
@@ -2974,6 +2974,10 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
 function getExtraPartSku(type, width) {
   if (type === 'shelf') return `SH-${width}-14-W`;
   if (type === 'rod') return `RK-${width}-S`;
+  if (type === 'filler84') return 'FI-3-84-W';
+  if (type === 'filler96') return 'FI-3-96-W';
+  if (type === 'bridge' || type === 'bridgeKit') return 'BR-12-14-W';
+  if (type === 'bridgeKitBracket') return 'WLB-S-1';
   if (type === 'shelfPins') return 'PIN-20-S';
   if (type === 'rafix') return 'CAMKIT-10-W';
   if (type === 'smallDrawer') return `DRK-${width}-5-13-W`;
@@ -2984,6 +2988,10 @@ function AddPartsCard({ items, onChange, plannedWidths, priceUnlocked }) {
   const options = {
     shelf: { label: 'Adjustable shelf', widths: [18, 24, 30] },
     rod: { label: 'Rod kit', widths: [18, 24, 30] },
+    filler84: { label: 'Filler panel — 3″ wide × 84″ high', widths: [0] },
+    filler96: { label: 'Filler panel — 3″ wide × 96″ high', widths: [0] },
+    bridge: { label: 'Corner bridge — 12″ wide × 14″ deep', widths: [0] },
+    bridgeKit: { label: 'Corner bridge + 4 brackets', widths: [0] },
     shelfPins: { label: 'Shelf pins — pack of 20', widths: [0] },
     rafix: { label: 'Rafix/cam-lock kit — pack of 10', widths: [0] },
     smallDrawer: { label: 'Small drawer kit', widths: [24, 30] },
@@ -3005,24 +3013,44 @@ function AddPartsCard({ items, onChange, plannedWidths, priceUnlocked }) {
     return () => { cancelled = true; };
   }, []);
   const selected = options[type];
+  const isBridgeKit = type === 'bridgeKit';
+  const quantityLimit = isBridgeKit ? Math.floor(maxExtraPartQuantity / bridgeBracketQuantity) : maxExtraPartQuantity;
+  const existingQuantity = Number(items.find(item => item.type === type && item.width === width)?.quantity ?? 0);
+  const validQuantity = isPositiveWholeQuantity(quantity, existingQuantity) && Number(quantity) + existingQuantity <= quantityLimit;
   const changeType = (nextType) => {
     setType(nextType);
     setWidth(options[nextType].widths.includes(width) ? width : options[nextType].widths[0]);
   };
-  const addItem = () => {
-    if (!isPositiveWholeQuantity(quantity)) return;
-    const sku = getExtraPartSku(type, width);
-    const product = catalog.find((record) => record.sku.toUpperCase() === sku);
-    if (!product) return;
-    onChange((current) => {
-    const existing = current.find((item) => item.type === type && item.width === width);
-    if (existing) return current.map((item) => item === existing ? { ...item, quantity: Number(item.quantity) + Number(quantity) } : item);
-      const displayName = product.name && product.name.toUpperCase() !== product.sku.toUpperCase() ? product.name : selected.label;
-      return [...current, { type, width, quantity: Number(quantity), sku, name: displayName, price: Number(product.price) || 0, productUrl: getProductUrl(product.shopifyHandle || sku) }];
-    });
-  };
   const selectedSku = getExtraPartSku(type, width);
   const selectedProduct = catalog.find((record) => record.sku.toUpperCase() === selectedSku);
+  const bracket = isBridgeKit && catalog.find((record) => record.sku.toUpperCase() === bridgeBracketSku);
+  const available = selectedProduct && (!isBridgeKit || bracket);
+  const unitPrice = (Number(selectedProduct?.price) || 0) + (bracket ? bridgeBracketQuantity * (Number(bracket.price) || 0) : 0);
+  const addItem = () => {
+    if (!validQuantity || !available) return;
+    const makeItem = (itemType, product, itemQuantity, fallbackName) => ({
+      type: itemType,
+      width,
+      quantity: itemQuantity,
+      sku: product.sku.toUpperCase(),
+      name: product.name && product.name.toUpperCase() !== product.sku.toUpperCase() ? product.name : fallbackName,
+      price: Number(product.price) || 0,
+      productUrl: getProductUrl(product.shopifyHandle || product.sku),
+    });
+    const additions = [makeItem(type, selectedProduct, Number(quantity), selected.label)];
+    if (bracket) additions.push(makeItem('bridgeKitBracket', bracket, Number(quantity) * bridgeBracketQuantity, 'Wall L-bracket'));
+    onChange((current) => {
+      if (additions.some((addition) => !isPositiveWholeQuantity(addition.quantity, Number(current.find(
+        (item) => item.type === addition.type && item.width === width
+      )?.quantity ?? 0)))) return current;
+      return additions.reduce((next, addition) => {
+        const existing = next.find((item) => item.type === addition.type && item.width === width);
+        return existing
+          ? next.map((item) => item === existing ? { ...item, quantity: Number(item.quantity) + addition.quantity } : item)
+          : [...next, addition];
+      }, current);
+    });
+  };
   const usesWidth = selected.widths[0] !== 0;
   const widthMatchesPlan = !usesWidth || plannedWidths.includes(width);
 
@@ -3032,10 +3060,10 @@ function AddPartsCard({ items, onChange, plannedWidths, priceUnlocked }) {
         <span>Add Parts</span><span>{open ? '−' : '+'}</span>
       </button>
       {open && <div className="mt-3 grid gap-3">
-        <p className="text-xs font-semibold text-stone-600">Add loose shelves, rod kits, shelf pins, Rafix hardware, or drawer kits without changing the tower layout.</p>
+        <p className="text-xs font-semibold text-stone-600">Add loose shelves, rod kits, filler panels, corner bridges, shelf pins, Rafix hardware, or drawer kits without changing the tower layout.</p>
         <label className="grid gap-1 text-xs font-bold text-stone-600">Part
           <select value={type} onChange={(event) => changeType(event.target.value)} className="rounded border border-stone-300 bg-white px-2 py-2 text-sm text-stone-900">
-            {Object.entries(options).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
+            {Object.entries(options).filter(([value]) => value !== 'bridge').map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
           </select>
         </label>
         <div className="grid grid-cols-2 gap-2">
@@ -3043,20 +3071,22 @@ function AddPartsCard({ items, onChange, plannedWidths, priceUnlocked }) {
             <select value={width} onChange={(event) => setWidth(Number(event.target.value))} className="rounded border border-stone-300 bg-white px-2 py-2 text-sm text-stone-900">
               {selected.widths.map((value) => <option key={value} value={value}>{value}&quot;</option>)}
             </select>
-          </label> : <div className="grid content-end text-xs font-bold text-stone-600"><span className="rounded border border-stone-200 bg-stone-50 px-2 py-2">Standard pack</span></div>}
+          </label> : <div className="grid content-end text-xs font-bold text-stone-600"><span className="rounded border border-stone-200 bg-stone-50 px-2 py-2">{type.startsWith('filler') ? '3″ wide panel' : isBridgeKit ? '12″ × 14″ panel' : 'Standard pack'}</span></div>}
           <label className="grid gap-1 text-xs font-bold text-stone-600">Quantity
-            <input type="number" min="1" max="99" step="1" required aria-invalid={!isPositiveWholeQuantity(quantity)} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="rounded border border-stone-300 px-2 py-2 text-sm text-stone-900" />
+            <input type="number" min="1" max={Math.max(0, quantityLimit - existingQuantity)} step="1" required aria-invalid={!validQuantity} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="rounded border border-stone-300 px-2 py-2 text-sm text-stone-900" />
           </label>
         </div>
-        <div className="flex items-center justify-between gap-2 text-xs font-bold text-stone-600"><span>{selectedSku}</span><span>{selectedProduct ? (priceUnlocked ? `${money(selectedProduct.price)} each` : 'Price included after contact') : catalogReady ? 'Not available' : 'Checking availability...'}</span></div>
+        <div className="flex items-center justify-between gap-2 text-xs font-bold text-stone-600"><span>{selectedSku}</span><span>{available ? (priceUnlocked ? `${money(unitPrice)} each` : 'Price included after contact') : catalogReady ? 'Not available' : 'Checking availability...'}</span></div>
         {!widthMatchesPlan && <p className="rounded border border-amber-300 bg-amber-50 px-2 py-2 text-xs font-bold text-amber-800">Warning: this plan has no {width}&quot; tower bay. This part may not fit the planned closet; confirm the installation location before purchasing.</p>}
-        {!isPositiveWholeQuantity(quantity) && <p role="alert" className="text-xs font-bold text-red-700">Enter a positive whole-number quantity.</p>}
-          <button type="button" onClick={addItem} disabled={!selectedProduct || !isPositiveWholeQuantity(quantity)} className="rounded bg-stone-950 px-3 py-2 text-sm font-bold text-white disabled:bg-stone-300">Add to plan</button>
+        {!validQuantity && <p role="alert" className="text-xs font-bold text-red-700">Enter a positive whole number. Each added part can have a total quantity of up to {quantityLimit}.</p>}
+          <button type="button" onClick={addItem} disabled={!available || !validQuantity} className="rounded bg-stone-950 px-3 py-2 text-sm font-bold text-white disabled:bg-stone-300">Add to plan</button>
         {items.length > 0 && <div className="grid gap-1 border-t border-stone-200 pt-2">
-          {items.map((item) => <div key={`${item.type}-${item.width}`} className="flex flex-wrap items-center justify-between gap-2 rounded bg-stone-50 px-2 py-1.5 text-xs">
+          {items.filter((item) => item.type !== 'bridgeKitBracket').map((item) => <div key={`${item.type}-${item.width}`} className="flex flex-wrap items-center justify-between gap-2 rounded bg-stone-50 px-2 py-1.5 text-xs">
             <span className="font-semibold text-stone-700">{options[item.type].label}{item.width ? ` — ${item.width}\"` : ''}</span>
-            <span className="font-bold text-stone-950">Qty {item.quantity}{priceUnlocked ? ` · ${money(item.price * item.quantity)}` : ''}</span>
-            <button type="button" onClick={() => onChange((current) => current.filter((candidate) => candidate !== item))} className="font-bold text-red-700">Remove</button>
+            <span className="font-bold text-stone-950">Qty {item.quantity}{priceUnlocked ? ` · ${money(item.price * item.quantity + (item.type === 'bridgeKit'
+              ? items.filter((part) => part.type === 'bridgeKitBracket').reduce((total, part) => total + part.price * part.quantity, 0)
+              : 0))}` : ''}</span>
+            <button type="button" onClick={() => onChange((current) => current.filter((candidate) => candidate !== item && !(item.type === 'bridgeKit' && candidate.type === 'bridgeKitBracket')))} className="font-bold text-red-700">Remove</button>
             {item.width > 0 && !plannedWidths.includes(item.width) && <span className="w-full text-[11px] font-bold text-amber-800">No matching {item.width}&quot; tower bay in this plan.</span>}
           </div>)}
         </div>}
@@ -3251,9 +3281,9 @@ function WalkInPlanner() {
     backWidth: 96,
     leftDepth: 72,
     rightDepth: 72,
-    openingWidth: 70,
-    openingLeft: 13,
-    openingRight: 13,
+    openingWidth: 30,
+    openingLeft: 33,
+    openingRight: 33,
     ceilingHeight: 108,
     backHeight: 96,
     leftHeight: 96,

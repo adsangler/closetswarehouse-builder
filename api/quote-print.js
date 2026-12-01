@@ -243,9 +243,11 @@ function getCustomerFacingPartDetails(part = {}) {
     .trim();
 }
 
+const printFooter = '<p class="footer">Use this saved plan reference for warehouse pickup quoting and support. Prices and availability are subject to confirmation by Closets Warehouse.</p>';
+
 function renderMaterialsTable(materials = []) {
   if (!Array.isArray(materials) || !materials.length) {
-    return '';
+    return printFooter;
   }
 
   const displayMaterials = aggregatePartsBySku(materials);
@@ -259,9 +261,9 @@ function renderMaterialsTable(materials = []) {
     });
 
   return `
-    <section>
+    <section class="pick-list">
       <h2>Pick List</h2>
-      ${categories.map((category) => {
+      ${categories.map((category, index) => {
         const categoryParts = displayMaterials
           .filter((part) => (part.category || 'Parts') === category)
           .sort(comparePickParts);
@@ -279,6 +281,7 @@ function renderMaterialsTable(materials = []) {
                 </tr>
               `).join('')}</tbody>
             </table>
+            ${index === categories.length - 1 ? printFooter : ''}
           </div>
         `;
       }).join('')}
@@ -536,6 +539,11 @@ export function renderPrintablePlan({ record, autoPrint = false }) {
         .page { width: auto; margin: 0; padding: 0; box-shadow: none; }
         .screen-only { display: none !important; }
         h2, .summary-item, .details div, tr { break-inside: avoid; }
+        h2, h3 { break-after: avoid-page; }
+        .drawings, .pick-list { break-before: page; }
+        .drawings > h2, .pick-list > h2 { margin-top: 0; }
+        .pick-list th, .pick-list td { padding: 6px 8px; }
+        .footer { margin-top: 16px; }
         figure { break-inside: avoid-page; page-break-inside: avoid; }
         .drawings figure + figure { break-before: page; page-break-before: always; }
         figure img, figure svg { max-height: 8.65in; }
@@ -581,7 +589,6 @@ export function renderPrintablePlan({ record, autoPrint = false }) {
 
       ${renderMaterialsTable(materials)}
 
-      <p class="footer">Use this saved plan reference for warehouse pickup quoting and support. Prices and availability are subject to confirmation by Closets Warehouse.</p>
     </main>
     ${autoPrint ? `<script>
       window.addEventListener('load', () => {

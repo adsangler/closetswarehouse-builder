@@ -2,6 +2,9 @@ import { fetchAirtableRecords, sendJson } from './_airtable.js';
 import { buildResolvedParts } from './_part-pricing.js';
 
 const allowedPatterns = [
+  /^FI-3-(84|96)-W$/i,
+  /^BR-12-14-W$/i,
+  /^WLB-S-1$/i,
   /^SH-(18|24|30)-14-W$/i,
   /^RK-(18|24|30)-S$/i,
   /^PIN-20-S$/i,
