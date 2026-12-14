@@ -104,6 +104,8 @@ Recent Plans uses the existing Shopify app proxy at `/apps/closet-quotes` with a
 
 Shopify's own `sitemap.xml` only lists products, pages, collections and blogs, so app-proxy pages are never in it. The gallery publishes its own sitemap at `https://closetswarehouse.com/apps/closet-quotes/recent-plans/sitemap.xml` (direct: `/recent-plans/sitemap.xml`). It lists the gallery and every plan whose **Publish to Recent Plans** box is checked, with `lastmod` taken from the Quotes table's `Last Modified Time` field (override the name with `AIRTABLE_QUOTES_LAST_MODIFIED_FIELD`). Checking or unchecking a box updates the gallery and sitemap within about 5 minutes; no redeploy is needed. The sitemap needs `PUBLIC_PLANS_STOREFRONT_URL` set, because sitemap URLs must be absolute.
 
+The planner entry pages on vercel.app (`/`, `/walkin.html`, the internal renderer) send `X-Robots-Tag: noindex`, so the plan pictures and viewers that Recent Plans embeds from vercel.app are not indexed as separate pages. The `/api/*` and `/recent-plans` routes do not get the header, so the storefront gallery and its sitemap are unaffected.
+
 One-time setup: submit the sitemap URL in Google Search Console (Sitemaps), and add `Sitemap: https://closetswarehouse.com/apps/closet-quotes/recent-plans/sitemap.xml` to the theme's `templates/robots.txt.liquid`.
 
 The gallery shows 12 plans per page with stable numbered URLs (`?page=2`). Older `?after=` cursor links redirect to page 1.
