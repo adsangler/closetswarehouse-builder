@@ -44,7 +44,10 @@ export async function fetchQuoteRecordImage(recordId) {
   url.searchParams.append('fields[]', snapshotImageField());
   url.searchParams.append('fields[]', process.env.AIRTABLE_QUOTES_ID_FIELD || 'Quote ID');
   const response = await fetch(url, { headers: { Authorization: `Bearer ${config.token}` } });
-  if (!response.ok) throw new Error(`Quote lookup returned ${response.status}`);
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(`Quote lookup returned ${response.status} ${detail?.error?.type || ''}`.trim());
+  }
   const { fields = {} } = await response.json();
   return { quoteId: fields[process.env.AIRTABLE_QUOTES_ID_FIELD || 'Quote ID'], images: fields[snapshotImageField()] || [] };
 }
@@ -58,5 +61,8 @@ export async function uploadSnapshotToAirtable(recordId, quoteId, buffer, conten
     headers: { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ contentType, filename: `plan-${quoteId}.${extension}`, file: buffer.toString('base64') }),
   });
-  if (!response.ok) throw new Error(`Airtable image upload returned ${response.status}`);
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(`Airtable image upload returned ${response.status} ${detail?.error?.type || ''}`.trim());
+  }
 }
