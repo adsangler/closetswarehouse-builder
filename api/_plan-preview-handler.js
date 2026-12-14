@@ -76,6 +76,9 @@ export default async function planSnapshotHandler(req, res) {
     else sendJson(res, 405, { error: 'Method not allowed' });
   } catch (error) {
     if (error.message === 'too_large') sendJson(res, 413, { error: 'Snapshot rejected' });
-    else sendJson(res, 502, { error: 'Snapshot unavailable' });
+    else {
+      console.error('Plan snapshot failed', error.message);
+      sendJson(res, 502, { error: 'Snapshot unavailable', reason: /^(Quote lookup|Airtable image upload|Snapshot download|Missing Airtable)/.test(error.message) ? error.message : 'unexpected' });
+    }
   }
 }
