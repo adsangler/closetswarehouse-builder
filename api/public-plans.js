@@ -4,6 +4,7 @@ import { decodePlanPayload, encodePlanPayload } from '../src/planUrls.js';
 import { priceValidity } from '../src/estimateValidity.js';
 import previewAssets from './_plan-preview-assets.js';
 import { renderPlanPreview } from './_plan-preview.js';
+import planSnapshotHandler from './_plan-preview-handler.js';
 
 const plannerOrigin = 'https://closetswarehouse-builder.vercel.app';
 
@@ -163,9 +164,9 @@ export function summarizePublishedPlan(record) {
     createdAt: new Date(createdAt).toISOString(),
     updatedAt: Number.isFinite(Date.parse(record.updatedAt)) ? new Date(record.updatedAt).toISOString() : new Date(createdAt).toISOString(),
     drawingUrl: `${planner}?publicDrawing=1#${payload}`,
-    previewUrl: previewAssets.has(previewHash)
-      ? `${plannerOrigin}/plan-previews/${previewHash}.webp`
-      : null,
+    previewUrl: record.previewImage?.id
+      ? `${plannerOrigin}/api/public-plans?snapshot=${encodeURIComponent(record.id)}&v=${encodeURIComponent(record.previewImage.id)}`
+      : previewAssets.has(previewHash) ? `${plannerOrigin}/plan-previews/${previewHash}.webp` : null,
     plannerUrl: `${planner}?estimate=1&recentPlanEmbed=1&plan=${plannerPayload}`,
   };
 }
@@ -299,6 +300,7 @@ window.addEventListener('message', (event) => {
 
 export function createPublicPlansHandler(env = process.env, lookup = fetchPublishedPlanRecords) {
   return async function publicPlans(req, res) {
+    if (new URL(req.url, 'http://localhost').searchParams.has('snapshot')) return planSnapshotHandler(req, res);
     if (!['GET', 'HEAD'].includes(req.method)) {
       res.setHeader('Allow', 'GET, HEAD');
       res.statusCode = 405;

@@ -67,7 +67,7 @@ export async function fetchAirtableRecords(tableKey) {
   return records;
 }
 
-function getQuoteConfig() {
+export function getQuoteConfig() {
   const token = process.env.AIRTABLE_TOKEN;
   const baseId = process.env.AIRTABLE_BASE_ID;
   const tableName = process.env.AIRTABLE_QUOTES_TABLE || 'Quotes';
@@ -545,7 +545,8 @@ export async function fetchPublishedPlanRecords({ approvalField, planId }) {
     url.searchParams.set('sort[1][field]', fields.quoteId);
     url.searchParams.set('sort[1][direction]', 'desc');
     if (offset) url.searchParams.set('offset', offset);
-    for (const field of [fields.quoteId, fields.planUrl, fields.planType, fields.submittedAt, 'Quote JSON', 'Estimated Price', lastModifiedField]) {
+    const imageField = process.env.AIRTABLE_PUBLIC_PLAN_IMAGE_FIELD || 'Public 3D Image';
+    for (const field of [fields.quoteId, fields.planUrl, fields.planType, fields.submittedAt, 'Quote JSON', 'Estimated Price', lastModifiedField, imageField]) {
       url.searchParams.append('fields[]', field);
     }
 
@@ -561,6 +562,7 @@ export async function fetchPublishedPlanRecords({ approvalField, planId }) {
         planUrl: values[fields.planUrl],
         price: values['Estimated Price'],
         storedQuote: values['Quote JSON'],
+        previewImage: (values[imageField] || []).find((file) => /^image\//.test(file?.type || '')) || null,
       });
     }
     offset = payload.offset || '';

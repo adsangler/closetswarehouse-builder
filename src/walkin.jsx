@@ -11,6 +11,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import PlannerSiteLayout from './PlannerSiteLayout.jsx';
 import PublicPlanDrawing from './PublicPlanDrawing.jsx';
+import { startPlanSnapshot } from './planSnapshot.js';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Edges, OrbitControls } from '@react-three/drei';
 import './styles.css';
@@ -2159,7 +2160,7 @@ function WalkInOrbitHintBadge() {
   );
 }
 
-function WalkIn3DPreview({ room, runs, corners, evaluation, compact = false, thumbnail = false }) {
+function WalkIn3DPreview({ room, runs, corners, evaluation, compact = false, thumbnail = false, capture = false }) {
   const hasConfiguredTowers = Object.values(runs).some((wallRuns) => wallRuns.length > 0);
   const orbitBackWidth = Math.max(1, numberValue(room.backWidth));
   const orbitLeftDepth = Math.max(1, numberValue(room.leftDepth));
@@ -2184,7 +2185,7 @@ function WalkIn3DPreview({ room, runs, corners, evaluation, compact = false, thu
       </div>}
       <div className={`relative w-full overflow-hidden rounded bg-stone-50 ${compact ? 'h-full' : 'h-[420px] sm:h-[560px]'}`}>
         {!thumbnail && <WalkInOrbitHintBadge />}
-        <Canvas shadows frameloop={thumbnail ? 'demand' : 'always'} dpr={thumbnail ? 1 : [1, 2]} camera={{ position: [orbitRoomRadius * 0.85, orbitMaxHeight * 0.72, orbitRoomRadius * 0.95], fov: 36, near: 0.1, far: 1200 }} style={{ width: '100%', height: '100%' }}>
+        <Canvas shadows frameloop={thumbnail ? 'demand' : 'always'} dpr={capture ? 2 : thumbnail ? 1 : [1, 2]} gl={capture ? { preserveDrawingBuffer: true } : undefined} camera={{ position: [orbitRoomRadius * 0.85, orbitMaxHeight * 0.72, orbitRoomRadius * 0.95], fov: 36, near: 0.1, far: 1200 }} style={{ width: '100%', height: '100%' }}>
           <color attach="background" args={['#fbfaf6']} />
           <hemisphereLight args={['#fff8ea', '#d3c2a1', 0.5]} />
           <ambientLight intensity={0.78} />
@@ -2820,6 +2821,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
       if (!response.ok) {
         throw new Error(payload.error || 'Unable to save estimate');
       }
+      startPlanSnapshot(payload.preview);
 
       trackPlannerEvent('plan_saved');
 
@@ -3169,6 +3171,7 @@ function SummaryPanel({ setRoomName, room, corners, runs, evaluation, pricing, e
       if (!response.ok) {
         throw new Error(payload.error || 'Unable to submit verification request');
       }
+      startPlanSnapshot(payload.preview);
 
       trackPlannerEvent('verification_requested');
 
@@ -3641,7 +3644,7 @@ const root = createRoot(document.getElementById('root'));
 if (new URLSearchParams(window.location.search).get('publicDrawing') === '1') {
   root.render(<PublicPlanDrawing render={({ room, runs, corners }) => (
     <TopDownPlan room={room} runs={runs} corners={corners} evaluation={evaluatePlan(room, corners, runs)} />
-  )} render3D={(plan, thumbnail) => <WalkIn3DPreview {...plan} compact thumbnail={thumbnail} />} />);
+  )} render3D={(plan, thumbnail, capture) => <WalkIn3DPreview {...plan} compact thumbnail={thumbnail} capture={capture} />} />);
 } else {
   initQuoteUtm();
 initAnalytics();
