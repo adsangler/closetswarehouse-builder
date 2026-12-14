@@ -49,7 +49,7 @@ export function startPlanSnapshot(preview) {
     try {
       const blob = await captureFrame(preview.drawingPath);
       if (!blob) return;
-      await fetch('/api/plan-preview', {
+      await fetch('/api/public-plans?snapshot=save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ recordId: preview.recordId, quoteId: preview.quoteId, token: preview.token, image: await blobBase64(blob) }),

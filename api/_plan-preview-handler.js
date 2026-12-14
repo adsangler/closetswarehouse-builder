@@ -48,7 +48,7 @@ async function saveSnapshot(req, res) {
 }
 
 async function serveSnapshot(req, res) {
-  const id = new URL(req.url, 'http://localhost').searchParams.get('id')?.toUpperCase() || '';
+  const id = new URL(req.url, 'http://localhost').searchParams.get('snapshot')?.toUpperCase() || '';
   const approvalField = process.env.AIRTABLE_PUBLIC_PLAN_APPROVAL_FIELD;
   const image = planIdPattern.test(id) && approvalField
     ? (await fetchPublishedPlanRecords({ approvalField, planId: id })).records[0]?.previewImage
@@ -69,7 +69,7 @@ async function serveSnapshot(req, res) {
   res.end(buffer);
 }
 
-export default async function handler(req, res) {
+export default async function planSnapshotHandler(req, res) {
   try {
     if (req.method === 'POST') await saveSnapshot(req, res);
     else if (req.method === 'GET' || req.method === 'HEAD') await serveSnapshot(req, res);
