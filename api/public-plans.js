@@ -163,9 +163,12 @@ export function summarizePublishedPlan(record) {
     createdAt: new Date(createdAt).toISOString(),
     updatedAt: Number.isFinite(Date.parse(record.updatedAt)) ? new Date(record.updatedAt).toISOString() : new Date(createdAt).toISOString(),
     drawingUrl: `${planner}?publicDrawing=1#${payload}`,
+    // A pre-rendered preview when one was built at deploy time; otherwise the server-rendered
+    // still image from this handler's ?thumbnail= route. Either way the gallery shows an image,
+    // not the live 3D planner, which keeps Recent Plans and the home page fast.
     previewUrl: previewAssets.has(previewHash)
       ? `${plannerOrigin}/plan-previews/${previewHash}.webp`
-      : null,
+      : `${plannerOrigin}/api/public-plans?thumbnail=${Buffer.from(JSON.stringify(groups.map(({ wall, height, towers: items }) => ({ wall, height, towers: items })))).toString('base64url')}`,
     plannerUrl: `${planner}?estimate=1&recentPlanEmbed=1&plan=${plannerPayload}`,
   };
 }
