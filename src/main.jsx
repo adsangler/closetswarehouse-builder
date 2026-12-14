@@ -11,7 +11,7 @@ const root = createRoot(document.getElementById('root'));
 if (new URLSearchParams(window.location.search).get('publicDrawing') === '1') {
   root.render(<PublicPlanDrawing
     render={(plan) => <ReachInPlanView modules={plan.modules} {...plan.planDetails} />}
-    render3D={(plan, thumbnail) => <ReachIn3DPreview {...plan} thumbnail={thumbnail} />}
+    render3D={(plan, thumbnail, capture) => <ReachIn3DPreview {...plan} thumbnail={thumbnail} capture={capture} />}
   />);
 } else {
   initQuoteUtm();

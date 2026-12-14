@@ -163,9 +163,9 @@ export function summarizePublishedPlan(record) {
     createdAt: new Date(createdAt).toISOString(),
     updatedAt: Number.isFinite(Date.parse(record.updatedAt)) ? new Date(record.updatedAt).toISOString() : new Date(createdAt).toISOString(),
     drawingUrl: `${planner}?publicDrawing=1#${payload}`,
-    previewUrl: previewAssets.has(previewHash)
-      ? `${plannerOrigin}/plan-previews/${previewHash}.webp`
-      : null,
+    previewUrl: record.previewImage?.id
+      ? `${plannerOrigin}/api/plan-preview?id=${encodeURIComponent(record.id)}&v=${encodeURIComponent(record.previewImage.id)}`
+      : previewAssets.has(previewHash) ? `${plannerOrigin}/plan-previews/${previewHash}.webp` : null,
     plannerUrl: `${planner}?estimate=1&recentPlanEmbed=1&plan=${plannerPayload}`,
   };
 }

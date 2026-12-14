@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { createAirtableQuoteWithDiagnostics, fetchAirtableQuoteByReference, fetchAirtableQuoteIdsByDate, sendJson, updateAirtableQuoteShopifyCustomer } from './_airtable.js';
 import { attachQuoteReferenceToPlanUrl, normalizeQuoteSubmission, validateNormalizedQuote } from './_quote-normalize.js';
 import { upsertShopifyCustomerPlan } from './_shopify.js';
+import { createSnapshotToken } from './_plan-snapshot.js';
+import { summarizePublishedPlan } from './public-plans.js';
 
 async function readRequestBody(req) {
   return new Promise((resolve, reject) => {
@@ -92,9 +94,25 @@ export default async function handler(req, res) {
       await updateAirtableQuoteShopifyCustomer(airtableRecord.id, capturedQuote, shopifyCustomer);
     }
 
+    let preview = null;
+    try {
+      const summary = summarizePublishedPlan({
+        id: quoteId, createdAt: submittedAt, type: capturedQuote.planType,
+        planUrl: capturedQuote.planUrl, price: capturedQuote.estimatedPrice, storedQuote: JSON.stringify(capturedQuote),
+      });
+      const token = summary?.drawingUrl ? createSnapshotToken(airtableRecord.id, quoteId) : '';
+      if (token) {
+        const drawing = new URL(summary.drawingUrl);
+        preview = { recordId: airtableRecord.id, quoteId, token, drawingPath: `${drawing.pathname}${drawing.search}${drawing.hash}` };
+      }
+    } catch {
+      preview = null;
+    }
+
     sendJson(res, 200, {
       ok: true,
       quoteId,
+      preview,
       captureMode: 'airtable',
       airtableMode: airtableResult.mode || 'unknown',
       shopifyCustomer: shopifyCustomer ? { configured: shopifyCustomer.configured, created: shopifyCustomer.created } : null,

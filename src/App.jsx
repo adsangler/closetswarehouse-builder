@@ -1,3 +1,4 @@
+import { startPlanSnapshot } from './planSnapshot.js';
 import { bridgeBracketQuantity, bridgeBracketSku, isPositiveWholeQuantity, maxExtraPartQuantity, validateExtraPartQuantities } from './extraPartQuantities.js';
 import PlanDetailsFields from './PlanDetailsFields';
 import PriceValidity from './PriceValidity.jsx';
@@ -626,12 +627,12 @@ function createPlannerDrawing(height, modules) {
   };
 }
 
-export function ReachIn3DPreview({ modules, planDetails, thumbnail = false }) {
+export function ReachIn3DPreview({ modules, planDetails, thumbnail = false, capture = false }) {
   const drawing = useMemo(() => createDrawing(createPlannerDrawing(planDetails.height, modules)), [planDetails.height, modules]);
   return (
     <div className="relative h-full overflow-hidden rounded bg-white">
       {!thumbnail && <OrbitHintBadge />}
-      <Canvas className="h-full w-full" camera={{ position: [0, 50, 105], fov: 34 }} dpr={thumbnail ? 1 : [1, 2]} frameloop={thumbnail ? 'demand' : 'always'} shadows>
+      <Canvas className="h-full w-full" camera={{ position: [0, 50, 105], fov: 34 }} dpr={capture ? 2 : thumbnail ? 1 : [1, 2]} gl={capture ? { preserveDrawingBuffer: true } : undefined} frameloop={thumbnail ? 'demand' : 'always'} shadows>
         <RenderScene drawing={drawing} photoMode={false} wallWidth={planDetails.wallWidth} reachInRoom={planDetails} />
       </Canvas>
     </div>
@@ -2702,6 +2703,7 @@ function MatchPanel({ setRoomName, evaluation, modules, planDetails, extraParts,
       if (!response.ok) {
         throw new Error(payload.error || 'Unable to save this plan');
       }
+      startPlanSnapshot(payload.preview);
 
       setLeadStatus({ state: 'success', message: '', quoteId: payload.quoteId });
       trackPlannerEvent('plan_saved');
@@ -2904,6 +2906,7 @@ function OrderReviewPanel({ setRoomName, evaluation, modules, planDetails, onBac
       if (!response.ok) {
         throw new Error(payload.error || 'Unable to submit verification request');
       }
+      startPlanSnapshot(payload.preview);
 
       trackPlannerEvent('verification_requested');
 
@@ -3071,6 +3074,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
       if (!response.ok) {
         throw new Error(payload.error || 'Unable to save estimate');
       }
+      startPlanSnapshot(payload.preview);
 
       setSubmitStatus({
         state: 'success',
