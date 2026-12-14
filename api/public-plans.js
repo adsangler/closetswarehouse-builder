@@ -161,6 +161,7 @@ export function summarizePublishedPlan(record) {
     id: record.id, type, description, length, towerCount: towers.length,
     price: Number.isFinite(price) && price > 0 ? price : null,
     createdAt: new Date(createdAt).toISOString(),
+    updatedAt: Number.isFinite(Date.parse(record.updatedAt)) ? new Date(record.updatedAt).toISOString() : new Date(createdAt).toISOString(),
     drawingUrl: `${planner}?publicDrawing=1#${payload}`,
     previewUrl: previewAssets.has(previewHash)
       ? `${plannerOrigin}/plan-previews/${previewHash}.webp`
@@ -222,7 +223,17 @@ function planCard(plan, href, detail = false, lazy = false) {
   </div></article>`;
 }
 
-function renderPage({ title, description, canonical, content, interactive }, shopify) {
+const plansPerPage = 12;
+const escapeXml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
+}[char]));
+
+function renderSitemap(urls) {
+  const entries = urls.map(({ loc, lastmod }) => `  <url><loc>${escapeXml(loc)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`;
+}
+
+function renderPage({ title, description, canonical, content, interactive, itemList }, shopify) {
   const pageTitle = `${title} | Closets Warehouse`;
   const body = `<section class="recent-plans" data-plan-title="${escapeHtml(pageTitle)}" data-plan-description="${escapeHtml(description)}"><h1>${escapeHtml(title)}</h1>${content}</section>`;
   const resizeScript = interactive ? `<script>
@@ -244,6 +255,7 @@ window.addEventListener('message', (event) => {
     const pageData = JSON.stringify({
       '@context': 'https://schema.org', '@type': 'WebPage', name: pageTitle,
       ...(description ? { description } : {}), ...(canonical ? { url: canonical } : {}),
+      ...(itemList?.length ? { mainEntity: { '@type': 'ItemList', itemListElement: itemList.map((url, index) => ({ '@type': 'ListItem', position: index + 1, url })) } } : {}),
     }).replaceAll('<', '\\u003c').replaceAll('{{', '\\u007b{').replaceAll('{%', '\\u007b%');
     return `<style>${styles}</style>${resizeScript}${body}
 <script type="application/ld+json">${pageData}</script>
@@ -302,11 +314,14 @@ export function createPublicPlansHandler(env = process.env, lookup = fetchPublis
       }
     }
     const pathId = request.pathname.match(/\/recent-plans\/([^/]+)\/?$/)?.[1];
-    const planId = (request.searchParams.get('planid') ?? pathId ?? '').toUpperCase();
+    const wantsSitemap = request.searchParams.get('sitemap') === '1' || /^sitemap\.xml$/i.test(pathId || '')
+      || /^sitemap\.xml$/i.test(request.searchParams.get('planid') || '');
+    const planId = wantsSitemap ? '' : (request.searchParams.get('planid') ?? pathId ?? '').toUpperCase();
     const showPlan = request.searchParams.get('view') === '1';
     const shopify = /^\/apps\/[a-z0-9-]+$/.test(request.searchParams.get('path_prefix') || '')
       && /^[a-f0-9]{64}$/i.test(request.searchParams.get('signature') || '');
-    const offset = request.searchParams.get('after') || '';
+    const pageParam = request.searchParams.get('page');
+    const pageNumber = pageParam === null ? 1 : Number(pageParam);
     const approvalField = env.AIRTABLE_PUBLIC_PLAN_APPROVAL_FIELD;
     const storefront = env.PUBLIC_PLANS_STOREFRONT_URL?.replace(/\/$/, '') || '';
     const base = storefront || '/recent-plans';
@@ -319,13 +334,34 @@ export function createPublicPlansHandler(env = process.env, lookup = fetchPublis
       return res.end(req.method === 'HEAD' ? undefined : renderPage(page, shopify));
     };
     const notFound = () => send(404, { title: 'Plan not found', content: `<a href="${escapeHtml(base)}">Recent Plans</a>` });
-    if ((showPlan && !planId) || (planId && !planIdPattern.test(planId)) || (offset && !/^[A-Za-z0-9/_+=-]{1,300}$/.test(offset))) return notFound();
+    const redirect = (location) => {
+      res.statusCode = 301;
+      res.setHeader('Location', location);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.end();
+    };
+    // Old gallery links carried Airtable offset cursors, which expire. Send them to page 1.
+    if (request.searchParams.has('after')) return redirect(base);
+    if (pageParam === '1') return redirect(base);
+    if ((showPlan && !planId) || (planId && !planIdPattern.test(planId))
+      || !Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > 1000) return notFound();
 
     try {
-      const result = approvalField ? await lookup({
-        approvalField, planId, offset: planId ? '' : offset,
-      }) : { records: [] };
+      const result = approvalField ? await lookup({ approvalField, planId }) : { records: [] };
       const plans = result.records.map(summarizePublishedPlan).filter(Boolean);
+      if (wantsSitemap) {
+        // Absolute URLs are required in a sitemap, so it is only served once the storefront URL is set.
+        if (!storefront) return notFound();
+        const xml = renderSitemap([
+          { loc: storefront, lastmod: plans.reduce((latest, plan) => (plan.updatedAt > latest ? plan.updatedAt : latest), '') },
+          ...plans.map((plan) => ({ loc: link(plan.id), lastmod: plan.updatedAt })),
+        ]);
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        return res.end(req.method === 'HEAD' ? undefined : xml);
+      }
       if (planId) {
         const plan = plans.find(({ id }) => id === planId);
         if (!plan) return notFound();
@@ -338,17 +374,25 @@ export function createPublicPlansHandler(env = process.env, lookup = fetchPublis
             : planCard(plan, link(plan.id), true)}`,
         });
       }
-      const description = 'Browse reach-in and walk-in closet plans our customers created using our free closet design tool. Each plan includes layout details, dimensions, and a saved estimate when available.';
-      const next = result.offset ? `${base}?after=${encodeURIComponent(result.offset)}` : '';
+      const pageCount = Math.max(1, Math.ceil(plans.length / plansPerPage));
+      if (pageNumber > pageCount) return notFound();
+      const pageUrl = (number) => (number === 1 ? base : `${base}?page=${number}`);
+      const pagePlans = plans.slice((pageNumber - 1) * plansPerPage, pageNumber * plansPerPage);
+      const intro = 'Browse reach-in and walk-in closet plans our customers created using our free closet design tool. Each plan includes layout details, dimensions, and a saved estimate when available.';
+      const description = pageNumber === 1 ? intro : `Page ${pageNumber} of ${pageCount}. ${intro}`;
       const pagination = [
-        offset ? `<a href="${escapeHtml(base)}">Newest plans</a>` : '',
-        next ? `<a href="${escapeHtml(next)}" rel="next">Older plans</a>` : '',
+        pageNumber > 1 ? `<a href="${escapeHtml(pageUrl(pageNumber - 1))}" rel="prev">Newer plans</a>` : '',
+        ...(pageCount > 1 ? Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (number === pageNumber
+          ? `<span aria-current="page">${number}</span>`
+          : `<a href="${escapeHtml(pageUrl(number))}">${number}</a>`)) : []),
+        pageNumber < pageCount ? `<a href="${escapeHtml(pageUrl(pageNumber + 1))}" rel="next">Older plans</a>` : '',
       ].filter(Boolean).join(' ');
       return send(200, {
-        title: 'Recent Plans', description,
-        canonical: storefront && `${base}${offset ? `?after=${encodeURIComponent(offset)}` : ''}`,
-        content: `<p>${description}</p>
-          ${plans.length ? `<div class="plan-grid">${plans.map((plan, index) => planCard(plan, link(plan.id), false, index >= 3)).join('')}</div>` : '<p>No published plans on this page.</p>'}
+        title: pageNumber === 1 ? 'Recent Plans' : `Recent Plans – Page ${pageNumber}`, description,
+        canonical: storefront && pageUrl(pageNumber),
+        itemList: storefront ? pagePlans.map((plan) => link(plan.id)) : [],
+        content: `<p>${intro}</p>
+          ${pagePlans.length ? `<div class="plan-grid">${pagePlans.map((plan, index) => planCard(plan, link(plan.id), false, index >= 3)).join('')}</div>` : '<p>No published plans on this page.</p>'}
           ${pagination ? `<nav class="plan-pagination" aria-label="Recent Plans pagination">${pagination}</nav>` : ''}`,
       });
     } catch (error) {
