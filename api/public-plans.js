@@ -204,7 +204,7 @@ function planCard(plan, href, detail = false, lazy = false) {
   const drawingMode = detail ? 'interactive' : 'thumbnail';
   const drawing = plan.previewUrl && !detail
     ? `<img class="plan-card-image" src="${escapeHtml(plan.previewUrl)}" alt="3D preview for plan ${plan.id}" width="640" height="400" decoding="async"${loading}>`
-    : `<iframe class="plan-drawing-frame" src="${escapeHtml(plan.drawingUrl.replace('#', `&${drawingMode}=1#`))}" title="3D preview for plan ${plan.id}"${loading}${detail ? '' : ' tabindex="-1"'}></iframe>`;
+    : `<iframe class="plan-drawing-frame" ${detail || !lazy ? 'src' : 'data-src'}="${escapeHtml(plan.drawingUrl.replace('#', `&${drawingMode}=1#`))}" title="3D preview for plan ${plan.id}"${detail ? '' : ' tabindex="-1"'}></iframe>`;
   const validity = plan.price === null ? '' : priceValidity(plan, plan.id);
   return `<article${detail ? ' class="plan-detail"' : ''}>${drawing}<div class="plan-body">
     ${detail ? '' : `<h2><a href="${escapeHtml(href)}">${escapeHtml(planTitle(plan))}</a></h2>`}
@@ -251,6 +251,23 @@ window.addEventListener('message', (event) => {
   frame.style.height = Math.ceil(height) + 'px';
 });
 </script>` : '';
+  const lazyScript = content.includes('data-src=') ? `<script>
+(() => {
+  const start = () => {
+    const frames = [...document.querySelectorAll('.recent-plans iframe[data-src]')];
+    const show = (frame) => { frame.src = frame.dataset.src; frame.removeAttribute('data-src'); };
+    if (!('IntersectionObserver' in window)) { frames.forEach(show); return; }
+    const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      observer.unobserve(entry.target);
+      show(entry.target);
+    }), { rootMargin: '200px 0px' });
+    frames.forEach((frame) => observer.observe(frame));
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+})();
+</script>` : '';
   if (shopify) {
     const pageData = JSON.stringify({
       '@context': 'https://schema.org', '@type': 'WebPage', name: pageTitle,
@@ -258,7 +275,7 @@ window.addEventListener('message', (event) => {
       ...(itemList?.length ? { mainEntity: { '@type': 'ItemList', itemListElement: itemList.map((url, index) => ({ '@type': 'ListItem', position: index + 1, url })) } } : {}),
     }).replaceAll('<', '\\u003c').replaceAll('{{', '\\u007b{').replaceAll('{%', '\\u007b%');
     return `<style>${styles}</style>${resizeScript}${body}
-<script type="application/ld+json">${pageData}</script>
+<script type="application/ld+json">${pageData}</script>${lazyScript}
 <script>
 (() => {
   const page = document.querySelector('.recent-plans');
@@ -277,7 +294,7 @@ window.addEventListener('message', (event) => {
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(description)}">
   ${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">` : '<meta name="robots" content="noindex">'}
-  <style>${styles}</style>${resizeScript}</head><body><main>${body}</main></body></html>`;
+  <style>${styles}</style>${resizeScript}</head><body><main>${body}</main>${lazyScript}</body></html>`;
 }
 
 export function createPublicPlansHandler(env = process.env, lookup = fetchPublishedPlanRecords) {
@@ -392,7 +409,7 @@ export function createPublicPlansHandler(env = process.env, lookup = fetchPublis
         canonical: storefront && pageUrl(pageNumber),
         itemList: storefront ? pagePlans.map((plan) => link(plan.id)) : [],
         content: `<p>${intro}</p>
-          ${pagePlans.length ? `<div class="plan-grid">${pagePlans.map((plan, index) => planCard(plan, link(plan.id), false, index >= 3)).join('')}</div>` : '<p>No published plans on this page.</p>'}
+          ${pagePlans.length ? `<div class="plan-grid">${pagePlans.map((plan, index) => planCard(plan, link(plan.id), false, index >= 2)).join('')}</div>` : '<p>No published plans on this page.</p>'}
           ${pagination ? `<nav class="plan-pagination" aria-label="Recent Plans pagination">${pagination}</nav>` : ''}`,
       });
     } catch (error) {
