@@ -512,41 +512,64 @@ export async function fetchAirtableQuoteIdsByDate(dateKey) {
   return records.map((record) => String(record.fields?.[fieldNames.quoteId] || '').trim()).filter(Boolean);
 }
 
-export async function fetchPublishedPlanRecords({ approvalField, planId, offset }) {
+const publishedPlanCache = new Map();
+const publishedPlanCacheMs = 2 * 60 * 1000;
+
+// Lists published plans. With planId, returns that one plan (uncached, so an
+// unchecked box hides the plan at once). Without it, returns every published
+// plan, newest first, following Airtable's pages and caching briefly so the
+// gallery, its numbered pages and the sitemap share one fetch.
+export async function fetchPublishedPlanRecords({ approvalField, planId }) {
   const config = getQuoteConfig();
   if (!config) throw new Error('Missing Airtable quote configuration');
 
-  const fields = getQuoteFieldNames();
-  const url = new URL(`https://api.airtable.com/v0/${config.baseId}/${encodeURIComponent(config.tableName)}`);
-  const published = `AND({${approvalField}} = 1, VALUE(SUBSTITUTE(LEFT({${fields.submittedAt}}, 10), "-", "")) >= 20260801)`;
-  url.searchParams.set('filterByFormula', planId
-    ? `AND(${published}, {${fields.quoteId}} = '${escapeAirtableString(planId)}')`
-    : published);
-  url.searchParams.set('pageSize', planId ? '1' : '6');
-  url.searchParams.set('sort[0][field]', fields.submittedAt);
-  url.searchParams.set('sort[0][direction]', 'desc');
-  url.searchParams.set('sort[1][field]', fields.quoteId);
-  url.searchParams.set('sort[1][direction]', 'desc');
-  if (offset) url.searchParams.set('offset', offset);
-
-  for (const field of [fields.quoteId, fields.planUrl, fields.planType, fields.submittedAt, 'Quote JSON', 'Estimated Price']) {
-    url.searchParams.append('fields[]', field);
+  const cacheKey = `${config.baseId}|${config.tableName}|${approvalField}`;
+  if (!planId) {
+    const cached = publishedPlanCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < publishedPlanCacheMs) return cached.value;
   }
 
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${config.token}` } });
-  if (!response.ok) throw new Error(`Published plan lookup returned ${response.status}`);
-  const payload = await response.json();
-  return {
-    offset: payload.offset,
-    records: (payload.records || []).map(({ fields: values }) => ({
-      id: values[fields.quoteId],
-      createdAt: values[fields.submittedAt],
-      type: values[fields.planType],
-      planUrl: values[fields.planUrl],
-      price: values['Estimated Price'],
-      storedQuote: values['Quote JSON'],
-    })),
-  };
+  const fields = getQuoteFieldNames();
+  const lastModifiedField = process.env.AIRTABLE_QUOTES_LAST_MODIFIED_FIELD || 'Last Modified Time';
+  const published = `AND({${approvalField}} = 1, VALUE(SUBSTITUTE(LEFT({${fields.submittedAt}}, 10), "-", "")) >= 20260801)`;
+  const records = [];
+  let offset = '';
+  for (let page = 0; page < 50; page += 1) {
+    const url = new URL(`https://api.airtable.com/v0/${config.baseId}/${encodeURIComponent(config.tableName)}`);
+    url.searchParams.set('filterByFormula', planId
+      ? `AND(${published}, {${fields.quoteId}} = '${escapeAirtableString(planId)}')`
+      : published);
+    url.searchParams.set('pageSize', planId ? '1' : '100');
+    url.searchParams.set('sort[0][field]', fields.submittedAt);
+    url.searchParams.set('sort[0][direction]', 'desc');
+    url.searchParams.set('sort[1][field]', fields.quoteId);
+    url.searchParams.set('sort[1][direction]', 'desc');
+    if (offset) url.searchParams.set('offset', offset);
+    for (const field of [fields.quoteId, fields.planUrl, fields.planType, fields.submittedAt, 'Quote JSON', 'Estimated Price', lastModifiedField]) {
+      url.searchParams.append('fields[]', field);
+    }
+
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${config.token}` } });
+    if (!response.ok) throw new Error(`Published plan lookup returned ${response.status}`);
+    const payload = await response.json();
+    for (const { fields: values } of payload.records || []) {
+      records.push({
+        id: values[fields.quoteId],
+        createdAt: values[fields.submittedAt],
+        updatedAt: values[lastModifiedField],
+        type: values[fields.planType],
+        planUrl: values[fields.planUrl],
+        price: values['Estimated Price'],
+        storedQuote: values['Quote JSON'],
+      });
+    }
+    offset = payload.offset || '';
+    if (planId || !offset) break;
+  }
+
+  const value = { records };
+  if (!planId) publishedPlanCache.set(cacheKey, { at: Date.now(), value });
+  return value;
 }
 
 export async function fetchAirtableQuotesByShopifyCustomerId(shopifyCustomerId) {

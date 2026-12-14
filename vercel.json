@@ -3,9 +3,29 @@
   "outputDirectory": "dist",
   "framework": "vite",
   "rewrites": [
-    { "source": "/recent-plans", "destination": "/api/public-plans" },
-    { "source": "/recent-plans/:planId", "destination": "/api/public-plans?planid=:planId" },
-    { "source": "/api/customer-quotes/recent-plans", "destination": "/api/public-plans" },
-    { "source": "/api/customer-quotes/recent-plans/:planId", "destination": "/api/public-plans?planid=:planId" }
+    {
+      "source": "/recent-plans/sitemap.xml",
+      "destination": "/api/public-plans?sitemap=1"
+    },
+    {
+      "source": "/api/customer-quotes/recent-plans/sitemap.xml",
+      "destination": "/api/public-plans?sitemap=1"
+    },
+    {
+      "source": "/recent-plans",
+      "destination": "/api/public-plans"
+    },
+    {
+      "source": "/recent-plans/:planId",
+      "destination": "/api/public-plans?planid=:planId"
+    },
+    {
+      "source": "/api/customer-quotes/recent-plans",
+      "destination": "/api/public-plans"
+    },
+    {
+      "source": "/api/customer-quotes/recent-plans/:planId",
+      "destination": "/api/public-plans?planid=:planId"
+    }
   ]
 }

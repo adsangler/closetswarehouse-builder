@@ -98,7 +98,15 @@ Recent Plans uses the existing Shopify app proxy at `/apps/closet-quotes` with a
 1. In Airtable's Quotes table, add a checkbox named `Publish to Recent Plans`.
 2. Set `AIRTABLE_PUBLIC_PLAN_APPROVAL_FIELD=Publish to Recent Plans` in Vercel. Set `PUBLIC_PLANS_STOREFRONT_URL=https://closetswarehouse.com/apps/closet-quotes/recent-plans` to the exact storefront proxy URL. An unset approval field leaves the gallery empty. The storefront URL enables canonical URLs.
 3. Deploy and verify the Shopify proxy forwards the existing root to Vercel's `/api/customer-quotes`. If the store customized that proxy path, use the customized path in the canonical URL and menu link. Add **Recent Plans** to the Shopify storefront navigation with the gallery URL.
-4. Check **Publish to Recent Plans** to publish a saved plan dated August 2026 or later. The gallery loads the actual planner SVG plan view using the saved dimensions and tower layout. **View plan** opens the interactive planner with that layout inside the Shopify theme. Unchecking the box removes the plan from the index and makes its public detail and viewer URLs return 404.
+4. Check **Publish to Recent Plans** to publish a saved plan dated August 2026 or later. The gallery loads the actual planner SVG plan view using the saved dimensions and tower layout. **View plan** opens the interactive planner with that layout inside the Shopify theme. Unchecking the box removes the plan from the gallery and sitemap and makes its public detail and viewer URLs return 404.
+
+#### Search indexing (sitemap)
+
+Shopify's own `sitemap.xml` only lists products, pages, collections and blogs, so app-proxy pages are never in it. The gallery publishes its own sitemap at `https://closetswarehouse.com/apps/closet-quotes/recent-plans/sitemap.xml` (direct: `/recent-plans/sitemap.xml`). It lists the gallery and every plan whose **Publish to Recent Plans** box is checked, with `lastmod` taken from the Quotes table's `Last Modified Time` field (override the name with `AIRTABLE_QUOTES_LAST_MODIFIED_FIELD`). Checking or unchecking a box updates the gallery and sitemap within about 5 minutes; no redeploy is needed. The sitemap needs `PUBLIC_PLANS_STOREFRONT_URL` set, because sitemap URLs must be absolute.
+
+One-time setup: submit the sitemap URL in Google Search Console (Sitemaps), and add `Sitemap: https://closetswarehouse.com/apps/closet-quotes/recent-plans/sitemap.xml` to the theme's `templates/robots.txt.liquid`.
+
+The gallery shows 12 plans per page with stable numbered URLs (`?page=2`). Older `?after=` cursor links redirect to page 1.
 
 The direct Vercel routes are `/recent-plans` and `/recent-plans/{planId}`. The Vercel handler also accepts `/api/public-plans?planid={planId}`. The price represents the saved estimate. The total length sums the assembled tower runs, including one shared divider between adjoining towers.
 
