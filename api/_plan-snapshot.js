@@ -41,8 +41,6 @@ export async function fetchQuoteRecordImage(recordId) {
   const config = getQuoteConfig();
   if (!config) throw new Error('Missing Airtable quote configuration');
   const url = new URL(`https://api.airtable.com/v0/${config.baseId}/${encodeURIComponent(config.tableName)}/${recordId}`);
-  url.searchParams.append('fields[]', snapshotImageField());
-  url.searchParams.append('fields[]', process.env.AIRTABLE_QUOTES_ID_FIELD || 'Quote ID');
   const response = await fetch(url, { headers: { Authorization: `Bearer ${config.token}` } });
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
