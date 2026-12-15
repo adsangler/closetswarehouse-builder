@@ -574,7 +574,9 @@ function getWalkInDrawerWarnings(room, corners, runs) {
     right: corners.backRight === 'back' ? [[closetDepth, closetDepth + cornerReachGap, 'back-right corner reach zone']] : [],
   };
 
-  Object.entries(getRunStarts(room, corners, runs)).forEach(([wall, startOffset]) => {
+  const starts = getRunStarts(room, corners, runs);
+  Object.keys(wallZones).forEach((wall) => {
+    const startOffset = starts[wall];
     getModuleSegments(runs[wall] || [], startOffset).forEach(({ module, start, length }) => {
       if (!isDrawerTower(module)) {
         return;
