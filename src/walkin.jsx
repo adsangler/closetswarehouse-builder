@@ -1,3 +1,4 @@
+import { getWallAlignment, getAlignedStart } from './wallAlignment.js';
 import { bridgeBracketQuantity, bridgeBracketSku, isPositiveWholeQuantity, maxExtraPartQuantity, validateExtraPartQuantities } from './extraPartQuantities.js';
 import PlanDetailsFields from './PlanDetailsFields';
 import PriceValidity from './PriceValidity.jsx';
@@ -537,6 +538,20 @@ function getUsableLengths(room, corners) {
   };
 }
 
+function getRunStarts(room, corners, runs) {
+  const usable = getUsableLengths(room, corners);
+  const reserved = {
+    back: corners.backLeft === 'left',
+    left: corners.backLeft === 'back',
+    right: corners.backRight === 'back',
+    leftReturn: corners.entranceLeft === 'left',
+    rightReturn: corners.entranceRight === 'right',
+  };
+  return Object.fromEntries(planWalls.map((wall) => [
+    wall, getAlignedStart(room, wall, reserved[wall] ? cornerStopDistance : 0, usable[wall], getRunLength(runs[wall] || [])),
+  ]));
+}
+
 function isDrawerTower(module) {
   return ['S3D', 'H3D', 'S2D'].includes(module.code);
 }
@@ -559,11 +574,7 @@ function getWalkInDrawerWarnings(room, corners, runs) {
     right: corners.backRight === 'back' ? [[closetDepth, closetDepth + cornerReachGap, 'back-right corner reach zone']] : [],
   };
 
-  [
-    ['back', corners.backLeft === 'left' ? cornerStopDistance : 0],
-    ['left', corners.backLeft === 'back' ? cornerStopDistance : 0],
-    ['right', corners.backRight === 'back' ? cornerStopDistance : 0],
-  ].forEach(([wall, startOffset]) => {
+  Object.entries(getRunStarts(room, corners, runs)).forEach(([wall, startOffset]) => {
     getModuleSegments(runs[wall] || [], startOffset).forEach(({ module, start, length }) => {
       if (!isDrawerTower(module)) {
         return;
@@ -1310,7 +1321,7 @@ function TowerConfigIcon({ code, compact = false }) {
   );
 }
 
-function WallRunEditor({ wall, wallHeight, usableLength, rawLength, modules, grayBefore = 0, grayAfter = 0, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
+function WallRunEditor({ wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, grayBefore = 0, grayAfter = 0, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
   const moveLabels =
     wall === 'back'
       ? { previous: '<', next: '>', previousTitle: 'Move left', nextTitle: 'Move right' }
@@ -1341,6 +1352,16 @@ function WallRunEditor({ wall, wallHeight, usableLength, rawLength, modules, gra
             {modules.length ? `${modules.length} tower${modules.length === 1 ? '' : 's'}` : '0 towers'} / {usageText}
           </span>
         </span>
+        <div role="group" aria-label={`Alignment for ${wallLabels[wall]}`} className="flex flex-wrap items-center gap-1 text-xs font-bold">
+          <span className="mr-1 text-stone-600">Facing wall</span>
+          {['left', 'center', 'right'].map((side) => (
+            <button key={side} type="button" aria-pressed={alignment === side}
+              onClick={() => onAlign(side)}
+              className={`rounded border px-3 py-2 ${alignment === side ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'}`}>
+              {side === 'center' ? 'Center' : `Align ${side}`}
+            </button>
+          ))}
+        </div>
       </div>
       {exceedsLength && (
         <div className="mb-3 rounded bg-red-50 px-3 py-2 text-sm font-bold text-red-700">
@@ -1691,7 +1712,7 @@ function WalkInFrontViews({ room, runs }) {
       <div key={wall} data-wall-view={wall} className="print-break-avoid min-w-0 rounded border border-stone-100 bg-white p-2">
         <div className="mb-1 flex items-center justify-between">
           <h3 className="text-sm font-bold text-stone-950">{wallLabels[wall]} Front View <span className="text-xs font-normal">SH = Adjustable Shelf; FS = Fixed Shelf</span></h3>
-          <span className="text-xs font-semibold text-stone-500">{formatInches(runLength)} wide x {formatInches(height)} high</span>
+          <span className="text-xs font-semibold text-stone-500">Aligned {getWallAlignment(room, wall)} · {formatInches(runLength)} wide x {formatInches(height)} high</span>
         </div>
         <div className="mb-1 text-[11px] font-semibold text-stone-500">Room-facing elevation — left and right match the view from inside the closet.</div>
         <svg data-drawing-title={`${wallLabels[wall]} Front View`} data-module-order={elevationModules.map((module) => module.id || `${module.code}-${module.width}`).join('|')} viewBox={`0 0 ${viewWidth} ${viewHeight}`} className="h-auto w-full bg-white">
@@ -1805,16 +1826,12 @@ function TopDownPlan({ room, runs, corners, evaluation }) {
   const toX = (value) => padding + value * scale;
   const toY = (value) => padding + value * scale;
   const run = evaluation.runLengths;
-  const backStart = corners.backLeft === 'left' ? cornerStopDistance : 0;
-  const leftStart = corners.backLeft === 'back' ? cornerStopDistance : 0;
-  const rightStart = corners.backRight === 'back' ? cornerStopDistance : 0;
+  const { back: backStart, left: leftStart, right: rightStart, leftReturn: leftReturnStart, rightReturn: rightReturnStart } = getRunStarts(room, corners, runs);
   const openingLeft = numberValue(room.openingLeft);
   const openingWidth = numberValue(room.openingWidth);
   const backSegments = getModuleSegments(runs.back, backStart);
   const leftSegments = getModuleSegments(runs.left, leftStart);
   const rightSegments = getModuleSegments(runs.right, rightStart);
-  const leftReturnStart = corners.entranceLeft === 'left' ? cornerStopDistance : 0;
-  const rightReturnStart = corners.entranceRight === 'right' ? cornerStopDistance : 0;
   const leftReturnSegments = getModuleSegments(runs.leftReturn || [], leftReturnStart);
   const rightReturnSegments = getModuleSegments(runs.rightReturn || [], rightReturnStart);
   const reachZones = [
@@ -2067,16 +2084,7 @@ function WalkInModule3D({ module, height }) {
 
 function WalkInRun3D({ wall, room, runs, corners, backWidth, maxDepth }) {
   const wallHeight = getWallHeight(room, wall);
-  const segments =
-    wall === 'back'
-      ? getModuleSegments(runs.back, corners.backLeft === 'left' ? cornerStopDistance : 0)
-      : wall === 'left'
-        ? getModuleSegments(runs.left, corners.backLeft === 'back' ? cornerStopDistance : 0)
-        : wall === 'right'
-          ? getModuleSegments(runs.right, corners.backRight === 'back' ? cornerStopDistance : 0)
-          : wall === 'leftReturn'
-            ? getModuleSegments(runs.leftReturn || [], corners.entranceLeft === 'left' ? cornerStopDistance : 0)
-            : getModuleSegments(runs.rightReturn || [], corners.entranceRight === 'right' ? cornerStopDistance : 0);
+  const segments = getModuleSegments(runs[wall] || [], getRunStarts(room, corners, runs)[wall]);
   const centerX = backWidth / 2;
   const centerZ = maxDepth / 2;
 
@@ -2271,9 +2279,7 @@ function WalkIn3DPreview({ room, runs, corners, evaluation, compact = false, thu
     const point = project(x, y, z);
     return `${point.x},${point.y}`;
   }).join(' ');
-  const backStart = corners.backLeft === 'left' ? cornerStopDistance : 0;
-  const leftStart = corners.backLeft === 'back' ? cornerStopDistance : 0;
-  const rightStart = corners.backRight === 'back' ? cornerStopDistance : 0;
+  const { back: backStart, left: leftStart, right: rightStart } = getRunStarts(room, corners, runs);
   const backSegments = getModuleSegments(runs.back, backStart);
   const leftSegments = getModuleSegments(runs.left, leftStart);
   const rightSegments = getModuleSegments(runs.right, rightStart);
@@ -3588,6 +3594,10 @@ function WalkInPlanner() {
                   key={wall}
                   wall={wall}
                   wallHeight={getWallHeight(room, wall)}
+                  alignment={getWallAlignment(room, wall)}
+                  onAlign={(side) => setRoom((current) => ({
+                    ...current, wallAlignments: { ...current.wallAlignments, [wall]: side },
+                  }))}
                   usableLength={evaluation.usable[wall]}
                   rawLength={wall === 'back' ? room.backWidth : wall === 'left' ? room.leftDepth : wall === 'right' ? room.rightDepth : wall === 'leftReturn' ? room.openingLeft : room.openingRight}
                   modules={runs[wall]}

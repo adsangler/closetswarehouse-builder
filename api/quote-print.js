@@ -1,3 +1,4 @@
+import { getWallAlignment } from '../src/wallAlignment.js';
 import { priceValidity } from '../src/estimateValidity.js';
 import { aggregatePartsBySku, buildPickList, pickListGroups, comparePickParts } from '../src/pickList.js';
 import { buildDetailedReachInParts, buildDetailedWalkInParts, getTowerPartCounts } from '../src/partList.js';
@@ -212,6 +213,7 @@ function getReachInDetails(quote = {}) {
 
   return [
     ['Height', formatInches(details.height || quote.height)],
+    ['Wall alignment', ['left', 'right'].includes(details.alignment) ? titleCaseWords(details.alignment) : 'Center'],
     ['Wall width', formatInches(details.wallWidth || quote.wallWidth)],
     ['Room depth', formatInches(details.roomDepthInput || details.roomDepth)],
     ['Clear depth', formatInches(details.clearDepth)],
@@ -468,7 +470,7 @@ function renderWalkInDetails(quote = {}) {
         <h2>Wall Runs</h2>
         ${runEntries.map(([wall, modules]) => `
           <div class="run">
-            <h3>${escapeHtml(titleCaseWords(wall))}</h3>
+            <h3>${escapeHtml(titleCaseWords(wall))} · Aligned ${getWallAlignment(room, wall)}</h3>
             ${renderModulesTable((wall === 'left' || wall === 'leftReturn' ? [...modules].reverse() : modules).map((module, index) => ({ ...module, index })))}
           </div>
         `).join('')}

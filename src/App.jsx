@@ -1,3 +1,4 @@
+import { getReachInStart } from './wallAlignment.js';
 import { startPlanSnapshot } from './planSnapshot.js';
 import { bridgeBracketQuantity, bridgeBracketSku, isPositiveWholeQuantity, maxExtraPartQuantity, validateExtraPartQuantities } from './extraPartQuantities.js';
 import PlanDetailsFields from './PlanDetailsFields';
@@ -1168,7 +1169,9 @@ function RenderScene({ drawing, photoMode = false, wallWidth = null, reachInRoom
       <directionalLight position={[0, 54, -44]} intensity={photoMode ? 0.22 : 0.58} />
       {photoMode && <spotLight position={[34, 72, 98]} angle={0.42} penumbra={0.74} intensity={0.3} castShadow />}
       <Room drawing={drawing} photoMode={photoMode} wallWidth={wallWidth} reachInRoom={reachInRoom} />
-      <ClosetSystem drawing={drawing} photoMode={photoMode} />
+      <group position={[reachInRoom ? getReachInStart(wallWidth, drawing.assembledWidth, reachInRoom.alignment) - getReachInStart(wallWidth, drawing.assembledWidth, 'center') : 0, 0, 0]}>
+        <ClosetSystem drawing={drawing} photoMode={photoMode} />
+      </group>
       {!pathTraced && <ContactShadows position={[0, 0.02, 4]} opacity={photoMode ? 0.28 : 0.24} scale={88} blur={photoMode ? 5.2 : 2.8} far={14} />}
       <OrbitControls makeDefault enableDamping target={[0, drawing.height / 2, 0]} minDistance={120} maxDistance={320} />
       {reachInRoom && !photoMode && <ReachInCameraFit drawing={drawing} room={reachInRoom} />}
@@ -1848,7 +1851,7 @@ function PlannerWall({ modules, height, wallWidth, onDropModule, onRemove, onMov
   );
 }
 
-export function ReachInPlanView({ modules, wallWidth, roomDepth, openingWidth, openingLeft, openingRight, doorType, height, drawerWarnings = [] }) {
+export function ReachInPlanView({ modules, alignment, wallWidth, roomDepth, openingWidth, openingLeft, openingRight, doorType, height, drawerWarnings = [] }) {
   const backWidth = Math.max(1, Number(wallWidth) || 0);
   const reachDepth = Math.max(depth, Number(roomDepth) || depth);
   const doorWidth = Math.max(0, Number(openingWidth) || 0);
@@ -1871,7 +1874,7 @@ export function ReachInPlanView({ modules, wallWidth, roomDepth, openingWidth, o
   const scale = Math.min((viewWidth - padding * 2) / drawingWidth, (viewHeight - padding * 2) / reachDepth);
   const toX = (value) => padding + value * scale;
   const toY = (value) => padding + value * scale;
-  const runStart = Math.max(0, (backWidth - assembledWidth) / 2);
+  const runStart = getReachInStart(backWidth, assembledWidth, alignment);
   const segments = getModuleSegments(modules, runStart);
   const sharedDividerCenters = getSharedDividerCenters(modules, runStart);
   const wallCenter = backWidth / 2;
@@ -3146,6 +3149,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
               <div ref={planDrawingRef} data-saved-plan-drawing="Plan View" className={previewMode === 'plan' ? '' : 'hidden'}>
                 <ReachInPlanView
                   modules={modules}
+                  alignment={planDetails.alignment}
                   wallWidth={planDetails.wallWidth}
                   roomDepth={planDetails.roomDepth}
                   openingWidth={planDetails.openingWidth}
@@ -3166,7 +3170,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
             <section className="print-reachin-front-view print-break-avoid min-w-0 rounded border border-stone-200 bg-white p-2 sm:p-3">
               <div className="mb-2 flex items-center justify-between">
                 <h2 className="text-base font-bold text-stone-950">Front View <span className="text-xs font-normal">SH = Adjustable Shelf; FS = Fixed Shelf</span></h2>
-                <span className="text-xs font-semibold text-stone-500">Elevation for plan review</span>
+                <span className="text-xs font-semibold text-stone-500">Wall alignment · {planDetails.alignment}</span>
               </div>
               <div ref={frontDrawingRef} data-saved-plan-drawing="Front View" className="h-[430px] min-w-0 overflow-hidden rounded border border-stone-100 bg-white">
                 <TechnicalDrawing drawing={drawing} />
@@ -3642,6 +3646,7 @@ function ReachInRoomCaptureStep({ setupProps, planDetails, onContinue, onBack })
         </div>
         <ReachInPlanView
           modules={[]}
+          alignment={planDetails.alignment}
           wallWidth={planDetails.wallWidth}
           roomDepth={planDetails.roomDepth}
           openingWidth={planDetails.openingWidth}
@@ -3697,6 +3702,7 @@ export default function App({ internalRenderer = false }) {
   const [reachInOpeningWidth, setReachInOpeningWidth] = useState(initialOpeningWidth);
   const [reachInOpeningLeft, setReachInOpeningLeft] = useState(requestedPlanDetails.openingLeft ?? initialOpeningReturn);
   const [reachInOpeningRight, setReachInOpeningRight] = useState(requestedPlanDetails.openingRight ?? initialOpeningReturn);
+  const [alignment, setAlignment] = useState(['left', 'right'].includes(requestedPlanDetails.alignment) ? requestedPlanDetails.alignment : 'center');
   const [reachInDoorType, setReachInDoorType] = useState(requestedPlanDetails.doorType || 'regular');
   const [plannerPreviewMode, setPlannerPreviewMode] = useState('plan');
   const [plannerModules, setPlannerModules] = useState(() => requestedPlanModules || []);
@@ -3838,7 +3844,7 @@ export default function App({ internalRenderer = false }) {
     const wallNumber = Number(wallWidth) || 0;
     const openingMatchesWall = Math.abs(openingTotal - wallNumber) < 0.01;
     const openingClear = openingWidth >= 24;
-    const runStart = Math.max(0, (wallNumber - assembledWidth) / 2);
+    const runStart = getReachInStart(wallNumber, assembledWidth, alignment);
     const moduleSegments = getModuleSegments(plannerModules, runStart);
     const sharedDividerCenters = plannerModules.length > 1 ? getSharedDividerCenters(plannerModules, runStart) : [];
     const wallCenter = wallNumber / 2;
@@ -3877,6 +3883,7 @@ export default function App({ internalRenderer = false }) {
       openingTotal,
       openingMatchesWall,
       openingClear,
+      alignment,
       doorType: reachInDoorType,
       slidingDividerAligned,
       drawerWarnings,
@@ -3890,7 +3897,7 @@ export default function App({ internalRenderer = false }) {
       fits: plannerModules.length > 0 && wallNumber >= requiredWidth && openingMatchesWall && openingClear && drawerWarnings.length === 0 && (Number(ceilingHeight) || 0) > Number(plannerHeight),
       visualOrder: plannerModules.map((module) => `${module.code}${module.width}`),
     };
-  }, [roomName, ceilingHeight, plannerHeight, plannerModules, reachInDepth, reachInDoorType, reachInOpeningLeft, reachInOpeningRight, reachInOpeningWidth, wallWidth]);
+  }, [alignment, roomName, ceilingHeight, plannerHeight, plannerModules, reachInDepth, reachInDoorType, reachInOpeningLeft, reachInOpeningRight, reachInOpeningWidth, wallWidth]);
 
   const addPlannerModule = (configCode, targetIndex = null, width = null) => {
     setPlannerStep('design');
@@ -4285,6 +4292,15 @@ export default function App({ internalRenderer = false }) {
                       isCatalogReady={airtableStatus.state !== 'loading'}
                     />
                   </section>
+                  <div role="group" aria-label="Reach-in wall alignment" className="flex flex-wrap items-center gap-1 rounded border border-stone-200 bg-white p-3 text-xs font-bold">
+                    <span className="mr-auto pr-2 text-stone-700">Wall alignment</span>
+                    {['left', 'center', 'right'].map((side) => (
+                      <button key={side} type="button" aria-pressed={alignment === side} onClick={() => setAlignment(side)}
+                        className={`rounded border px-3 py-2 ${alignment === side ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'}`}>
+                        {side === 'center' ? 'Center' : `Align ${side}`}
+                      </button>
+                    ))}
+                  </div>
                   <ModuleControlStrip
                     modules={plannerModules}
                     height={plannerHeight}
@@ -4321,6 +4337,7 @@ export default function App({ internalRenderer = false }) {
                     <div className="min-w-0 bg-stone-50 p-2 pt-3 sm:p-4">
                       <ReachInPlanView
                         modules={plannerModules}
+                        alignment={plannerPlanDetails.alignment}
                         wallWidth={plannerPlanDetails.wallWidth}
                         roomDepth={plannerPlanDetails.roomDepth}
                         openingWidth={plannerPlanDetails.openingWidth}
