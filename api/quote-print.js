@@ -1,7 +1,8 @@
+import { wallPricesFromSummaries } from '../src/wallPrices.js';
 import { getWallAlignment } from '../src/wallAlignment.js';
 import { priceValidity } from '../src/estimateValidity.js';
 import { aggregatePartsBySku, buildPickList, pickListGroups, comparePickParts } from '../src/pickList.js';
-import { buildDetailedReachInParts, buildDetailedWalkInParts, getTowerPartCounts } from '../src/partList.js';
+import { wallLabels, buildDetailedReachInParts, buildDetailedWalkInParts, getTowerPartCounts } from '../src/partList.js';
 import { fetchAirtableQuoteByReference, sendJson } from './_airtable.js';
 
 function escapeHtml(value) {
@@ -291,7 +292,7 @@ function renderMaterialsTable(materials = []) {
   `;
 }
 
-function renderDrawings(drawings = []) {
+function renderDrawings(drawings, drawingPrices) {
   if (!Array.isArray(drawings) || !drawings.length) return '';
 
   return `
@@ -299,7 +300,7 @@ function renderDrawings(drawings = []) {
       <h2>Plan Drawings</h2>
       ${drawings.map((drawing) => `
         <figure class="${drawing.title === 'Plan View' ? 'plan-view-figure' : ''}">
-          <figcaption>${escapeHtml(drawing.title || 'Plan drawing')}${/front|elevation/i.test(drawing.title || '') ? ' — SH = Adjustable Shelf; FS = Fixed Shelf' : ''}</figcaption>
+          <figcaption>${escapeHtml(drawing.title || 'Plan drawing')}${Object.hasOwn(drawingPrices, drawing.title) ? '<strong class="wall-price">' + escapeHtml(drawingPrices[drawing.title]) + '</strong>' : ''}${/front|elevation/i.test(drawing.title || '') ? ' — SH = Adjustable Shelf; FS = Fixed Shelf' : ''}</figcaption>
           <img src="${escapeHtml(drawing.dataUrl || '')}" alt="${escapeHtml(drawing.title || 'Plan drawing')}">
         </figure>
       `).join('')}
@@ -323,7 +324,7 @@ function getEstimatePlanPath(planUrl) {
   }
 }
 
-function renderLiveDrawingLoader(planPath, savedDrawings = []) {
+function renderLiveDrawingLoader(planPath, drawingPrices, savedDrawings = []) {
   if (!planPath) return '';
 
   const savedTitles = savedDrawings.map((drawing) => drawing.title || 'Plan drawing');
@@ -337,6 +338,7 @@ function renderLiveDrawingLoader(planPath, savedDrawings = []) {
     </section>
     <script>
       (() => {
+        const drawingPrices = ${JSON.stringify(drawingPrices)};
         const frame = document.getElementById('drawing-source');
         const section = document.getElementById('live-drawings');
         const output = document.getElementById('drawing-output');
@@ -382,7 +384,14 @@ function renderLiveDrawingLoader(planPath, savedDrawings = []) {
               clone.removeAttribute('class');
               clone.setAttribute('aria-label', displayTitle);
               if (displayTitle === 'Plan View') figure.className = 'plan-view-figure';
-              caption.textContent = displayTitle + (/front|elevation/i.test(displayTitle) ? ' — SH = Adjustable Shelf; FS = Fixed Shelf' : '');
+              caption.textContent = displayTitle;
+              if (Object.hasOwn(drawingPrices, displayTitle)) {
+                const price = document.createElement('strong');
+                price.className = 'wall-price';
+                price.textContent = drawingPrices[displayTitle];
+                caption.append(price);
+              }
+              if (/front|elevation/i.test(displayTitle)) caption.append(' — SH = Adjustable Shelf; FS = Fixed Shelf');
               figure.append(caption, clone);
               output.appendChild(figure);
             });
@@ -486,7 +495,10 @@ export function renderPrintablePlan({ record, autoPrint = false }) {
   const submittedAt = record.submittedAt || quote.submittedAt || '';
   const price = formatMoney(record.estimatedPrice || quote.estimatedPrice);
   const modules = getPlanModules(quote);
-  const isWalkIn = String(quote.internalType || record.planType || '').toLowerCase().includes('walk');
+  const isWalkIn = String(quote.internalType || planType).toLowerCase().includes('walk');
+  const wallPrices = isWalkIn ? wallPricesFromSummaries(quote.wallSummaries) : {};
+  const drawingPrices = Object.fromEntries(Object.entries(wallPrices).map(([wall, amount]) =>
+    [wallLabels[wall] + ' Front View', formatMoney(amount)]));
   const editablePlanUrl = record.planUrl || quote.planUrl || '';
   const estimatePlanPath = getEstimatePlanPath(editablePlanUrl);
   const materials = getPrintableMaterials(quote, modules, isWalkIn);
@@ -523,6 +535,7 @@ export function renderPrintablePlan({ record, autoPrint = false }) {
       .subsection, .run { break-inside: avoid; }
       .part-category { margin-top: 18px; break-inside: avoid-page; }
       figure { margin: 14px 0 22px; break-inside: avoid; }
+      .wall-price { margin: 0 10px; font-size: 16px; white-space: nowrap; color: #065f46; }
       figcaption { margin-bottom: 8px; font-size: 14px; font-weight: 800; }
       figure img { display: block; width: 100%; max-height: 7.25in; margin: 0 auto; object-fit: contain; border: 1px solid #e7e5e4; background: #fff; }
       figure svg { display: block; width: 100%; height: auto; max-height: 7.25in; margin: 0 auto; border: 1px solid #e7e5e4; background: #fff; }
@@ -586,8 +599,8 @@ export function renderPrintablePlan({ record, autoPrint = false }) {
         </section>
       ` : ''}
 
-      ${estimatePlanPath ? '' : renderDrawings(drawings)}
-      ${renderLiveDrawingLoader(estimatePlanPath)}
+      ${estimatePlanPath ? '' : renderDrawings(drawings, drawingPrices)}
+      ${renderLiveDrawingLoader(estimatePlanPath, drawingPrices)}
 
       ${renderMaterialsTable(materials)}
 

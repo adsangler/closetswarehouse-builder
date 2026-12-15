@@ -1,3 +1,4 @@
+import { walkInEstimate, wallPricesFromSummaries } from './wallPrices.js';
 import { getWallAlignment, getAlignedStart } from './wallAlignment.js';
 import { bridgeBracketQuantity, bridgeBracketSku, isPositiveWholeQuantity, maxExtraPartQuantity, validateExtraPartQuantities } from './extraPartQuantities.js';
 import PlanDetailsFields from './PlanDetailsFields';
@@ -1682,7 +1683,7 @@ function buildWalkInTowerLayout(height, code) {
   };
 }
 
-function WalkInFrontViews({ room, runs }) {
+function WalkInFrontViews({ room, runs, wallPrices }) {
   const wallEntries = planWalls
     .map((wall) => [wall, runs[wall] || []])
     .filter(([, modules]) => modules.length > 0);
@@ -1713,7 +1714,7 @@ function WalkInFrontViews({ room, runs }) {
     return (
       <div key={wall} data-wall-view={wall} className="print-break-avoid min-w-0 rounded border border-stone-100 bg-white p-2">
         <div className="mb-1 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-stone-950">{wallLabels[wall]} Front View <span className="text-xs font-normal">SH = Adjustable Shelf; FS = Fixed Shelf</span></h3>
+          <h3 className="text-sm font-bold text-stone-950">{wallLabels[wall]} Front View {wallPrices[wall] && <strong className="mx-2 inline-block whitespace-nowrap text-base text-emerald-800">{money(wallPrices[wall])}</strong>} <span className="text-xs font-normal">SH = Adjustable Shelf; FS = Fixed Shelf</span></h3>
           <span className="text-xs font-semibold text-stone-500">Aligned {getWallAlignment(room, wall)} · {formatInches(runLength)} wide x {formatInches(height)} high</span>
         </div>
         <div className="mb-1 text-[11px] font-semibold text-stone-500">Room-facing elevation — left and right match the view from inside the closet.</div>
@@ -2765,6 +2766,8 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
   const planUrl = useMemo(() => buildWalkInPlanUrl(room, corners, runs, extraParts), [room, corners, runs, extraParts]);
   const catalogMessages = pricing.catalogWarnings || [];
   const displayedPrice = Number(savedEstimate?.estimatedPrice) || pricing.estimatedPrice;
+  const wallPrices = savedEstimate?.wallPrices ??
+    (displayedPrice === pricing.estimatedPrice ? wallPricesFromSummaries(pricing.wallSummaries) : {});
   useEffect(() => {
     catalogMessages.forEach((message) => reportUserVisibleError({ message, planner: 'walk-in', action: 'catalog availability' }));
   }, [catalogMessages]);
@@ -2819,7 +2822,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
           modules,
           estimatedPrice: pricing.estimatedPrice,
           signature: pricing.signature,
-          planUrl,
+          planUrl: buildWalkInPlanUrl(room, corners, runs, extraParts, walkInEstimate(pricing)),
           wallSummaries: pricing.wallSummaries,
           internalType: 'walk-in estimate verification',
         }),
@@ -2840,9 +2843,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
       });
       rememberPlannerContact(customer);
       setHasKnownContact(true);
-      persistSavedPlanReference(buildWalkInEstimateUrl(room, corners, runs, extraParts, {
-        estimatedPrice: pricing.estimatedPrice,
-      }), payload.quoteId);
+      persistSavedPlanReference(buildWalkInEstimateUrl(room, corners, runs, extraParts, walkInEstimate(pricing)), payload.quoteId);
     } catch (error) {
       reportUserVisibleError({ message: error.message, planner: 'walk-in', action: 'save estimate detail' });
       setSubmitStatus({
@@ -2908,7 +2909,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
               </div>
             </section>
             <div ref={frontDrawingsRef} data-saved-plan-drawing="Wall Elevations">
-              <WalkInFrontViews room={room} runs={runs} />
+              <WalkInFrontViews room={room} runs={runs} wallPrices={wallPrices} />
             </div>
             <AddedPartsSection items={extraParts} plannedWidths={plannedWidths} />
             <PartsList parts={buildPickList([...parts, ...addedPartRows])} />
@@ -3120,9 +3121,7 @@ function SummaryPanel({ setRoomName, room, corners, runs, evaluation, pricing, e
   const shouldShowProductLinks = evaluation.complete && pricing.allConfiguredWallsMatched;
   const catalogMessages = pricing.catalogWarnings || [];
   const canVerifyEstimate = Boolean(evaluation.complete && isCatalogReady && pricing.catalogSupported);
-  const savedEstimate = {
-    estimatedPrice: pricing.estimatedPrice,
-  };
+  const savedEstimate = walkInEstimate(pricing);
   useEffect(() => {
     catalogMessages.forEach((message) => reportUserVisibleError({ message, planner: 'walk-in', action: 'catalog availability' }));
   }, [catalogMessages]);

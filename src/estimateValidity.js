@@ -1,3 +1,5 @@
+import { cleanWallPrices } from './wallPrices.js';
+
 export function quoteCreatedAt(quoteId = '') {
   const legacy = /^CWQ-(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})-/.exec(quoteId);
   const compact = /^(\d{4})(\d{2})(\d{2})-\d{3}$/.exec(quoteId);
@@ -22,5 +24,6 @@ export function priceValidity(estimate, quoteId, now = Date.now()) {
 
 export function publicEstimate(estimate) {
   if (!estimate) return estimate;
-  return { estimatedPrice: estimate.estimatedPrice, ...(estimate.createdAt ? { createdAt: estimate.createdAt } : {}) };
+  const wallPrices = cleanWallPrices(estimate.wallPrices);
+  return { estimatedPrice: estimate.estimatedPrice, ...(Object.keys(wallPrices).length ? { wallPrices } : {}), ...(estimate.createdAt ? { createdAt: estimate.createdAt } : {}) };
 }
