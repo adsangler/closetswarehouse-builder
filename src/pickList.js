@@ -73,7 +73,9 @@ export function buildPickList(materials = [], towerCount = 0, { pantry = false }
     )) return false;
     return !included.has(String(part.sku || '').toUpperCase()) && !legacyHardwareCategories.has(part.category);
   }).map((part) => {
-    if (/^added parts$/i.test(part.category || '')) return { ...part };
+    if (/^added parts$/i.test(part.category || '')) {
+      return part.sku === 'WLB-S-1' ? { ...part, category: 'Hardware' } : { ...part };
+    }
     if (!part.sku && part.category === 'Toe kicks' && part.name === 'Toe-kick bracket') return { ...part, category: 'Hardware' };
     const sku = String(part.sku || '').toUpperCase();
     if (isDrawerKit(part)) return { ...part, details: 'Assembled drawer. Pick both tracks and their Euro screws separately.' };

@@ -1,3 +1,4 @@
+import { addedPartsSummary } from './addedPartsSummary.js';
 import { getReachInStart } from './wallAlignment.js';
 import { startPlanSnapshot } from './planSnapshot.js';
 import { bridgeBracketQuantity, bridgeBracketSku, isPositiveWholeQuantity, maxExtraPartQuantity, validateExtraPartQuantities } from './extraPartQuantities.js';
@@ -3176,7 +3177,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
                 <TechnicalDrawing drawing={drawing} />
               </div>
             </section>
-            <AddedPartsSection items={extraParts} plannedWidths={plannedWidths} />
+            <AddedPartsSection items={addedPartsSummary(extraParts)} plannedWidths={plannedWidths} />
             <PartsList parts={buildPickList([...parts, ...addedPartRows])} />
           </div>
 

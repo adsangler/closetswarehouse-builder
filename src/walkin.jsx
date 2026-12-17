@@ -1,3 +1,4 @@
+import { addedPartsSummary } from './addedPartsSummary.js';
 import { walkInEstimate, wallPricesFromSummaries } from './wallPrices.js';
 import { getWallAlignment, getAlignedStart } from './wallAlignment.js';
 import { bridgeBracketQuantity, bridgeBracketSku, isPositiveWholeQuantity, maxExtraPartQuantity, validateExtraPartQuantities } from './extraPartQuantities.js';
@@ -2911,7 +2912,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
             <div ref={frontDrawingsRef} data-saved-plan-drawing="Wall Elevations">
               <WalkInFrontViews room={room} runs={runs} wallPrices={wallPrices} />
             </div>
-            <AddedPartsSection items={extraParts} plannedWidths={plannedWidths} />
+            <AddedPartsSection items={addedPartsSummary(extraParts)} plannedWidths={plannedWidths} />
             <PartsList parts={buildPickList([...parts, ...addedPartRows])} />
           </div>
 
