@@ -165,6 +165,27 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
         <button type="button" className={button} disabled={i===modules.length-1} aria-label="Move tower right" onClick={()=>move(1)}>→</button></div>
       </div>
       <p className="mb-2 text-xs text-stone-600">Select a tower above. Use arrows to switch the order.</p>
+      <div className="mb-2 border-y border-stone-200 pb-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-bold">Tower width</span>
+          <button type="button" className="inline-flex min-h-11 items-center gap-1 px-1 text-sm font-bold text-red-700 hover:underline"
+            onClick={()=>commit(modules.filter(t=>t!==m),null)}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>
+            </svg>
+            Remove tower
+          </button>
+        </div>
+        <div role="group" aria-label="Tower width" className="grid grid-cols-4 gap-1.5">
+          {[18,21,24,30].map(w=>{
+            const active=w===Number(m.width);
+            const blocked=(current.drawers.length>0 && w<24) || (w>m.width && used(modules)+w-m.width>space);
+            return <button type="button" key={w} aria-pressed={active} disabled={blocked}
+              className={button+(active?' border-orange-700 bg-orange-700 text-white':' bg-white enabled:hover:border-orange-700')}
+              onClick={()=>{if(!active) edit({width:w,label:'Pantry '+w+'″'})}}>{w}″</button>
+          })}
+        </div>
+      </div>
       {row('Adjustable shelf',0)}
       {(canDraw || current.drawers.length>0) && <>{row('Slim drawer',6)}{row('Deep drawer',10)}</>}
       {!canDraw && <p className="text-xs">Drawers require a 24″ or 30″ tower with a clear opening.</p>}
@@ -174,10 +195,6 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
       </div>}
       <p className="my-2 rounded bg-stone-100 p-2 text-xs"><b>Heights are adjustable.</b> Drawers stack from the bottom. Shelves spread evenly through the open space. Adjust drawer and shelf heights during installation.</p>
       <p className="text-xs">Additional shelves and drawers are priced separately.</p>
-      <details className="my-2"><summary className="cursor-pointer font-bold">Change width or remove tower</summary>
-        {[18,21,24,30].map(w=><button type="button" key={w} className={button} disabled={w===m.width || (current.drawers.length>0 && w<24) || (w>m.width && used(modules)+w-m.width>space)} onClick={()=>edit({width:w,label:'Pantry '+w+'″'})}>{w}″</button>)}
-        <button type="button" className={button} onClick={()=>commit(modules.filter(t=>t!==m),null)}>Remove tower</button>
-      </details>
     </>}
     <details open={!modules.length}><summary className="cursor-pointer font-bold">Add tower</summary>
       {[18,21,24,30].map(w=><button key={w} type="button" className={button} disabled={used(modules)+w+(modules.length ? .75 : 1.5)>space} onClick={()=>{const t=create(w);commit([...modules,t],t.id)}}>{w}″</button>)}
