@@ -4420,7 +4420,7 @@ export default function App({ internalRenderer = false }) {
                     <PantryEditor modules={plannerModules} space={Number(wallWidth)-2} alignment={alignment}
                       wallWidth={wallWidth} depth={reachInDepth} ceiling={ceilingHeight} opening={reachInOpeningWidth}
                       selected={pantryBay} select={setPantryBay}
-                      left={Number(reachInOpeningLeft)} right={Number(reachInOpeningRight)} allowed={pantryDrawerAllowed}
+                      left={Number(reachInOpeningLeft)} right={Number(reachInOpeningRight)} allowed={pantryDrawerAllowed} doorType={reachInDoorType}
                       create={newPantry} onChange={setPlannerModules} />
                   </div>}
                   {customizePantry && plannerPreviewMode==='plan' ? null : plannerPreviewMode !== '3d' ? (

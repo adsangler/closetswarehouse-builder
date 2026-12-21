@@ -301,3 +301,20 @@ html[data-embedded-planner="true"] .h-screen {
   .print-flow .print-wall-views > div:first-child { break-after: avoid-page; }
   .print-flow .print-estimate-content > section:has(table) { break-inside: avoid-page; }
 }
+
+/* Match the reach-in opening to the full wall, including installation space. */
+.pantry-clearance {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  z-index: 2;
+  pointer-events: none;
+}
+.pantry-return {
+  background: repeating-linear-gradient(135deg, #92400e26 0 5px, #92400e54 5px 7px);
+}
+.pantry-opening {
+  box-shadow: inset 2px 0 #0f766e, inset -2px 0 #0f766e;
+  border-top: 3px solid #0f766e;
+}
+.pantry-viewport:has(.pantry-clearance) .pantry-bay {box-sizing: content-box}

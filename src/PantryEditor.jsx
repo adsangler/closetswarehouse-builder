@@ -88,7 +88,7 @@ export function RoomDisclosure({active, summary, onEdit, children}) {
   </div>;
 }
 
-export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alignment="center",selected,select,onChange,create,allowed=()=>true,left=0,right=0}) {
+export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alignment="center",selected,select,onChange,create,doorType,allowed=()=>true,left=0,right=0}) {
   const viewport = React.useRef(null);
   const [previous,setPrevious] = useState(null);
   const [warning,warn] = useState('');
@@ -127,6 +127,9 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
       </div>
     </div>
   }
+  const showDoor = doorType != null && !!m;
+  const span = Math.max(showDoor ? Number(wallWidth) : space, used(modules), 1);
+  const sliding = doorType==='sliding';
   const canDraw=m && m.width>=24 && allowed(modules,i);
   const layout = current && pantryLayout(current,m.width);
   const fitsDrawer = h => pantryLayout({...current,drawers:[...current.drawers,h]},m.width);
@@ -139,9 +142,20 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
       </div>
     </div>
     <WallSpace width={Number(wallWidth)} space={Math.max(0,space)} used={used(modules)} ceiling={ceiling} depth={depth} opening={opening} />
-    <div className="pantry-viewport" style={{width:Math.max(1,space,used(modules))*4.8+8,marginInline:"auto"}} ref={viewport}>
+    {showDoor && <div className="mx-auto mt-3 flex max-w-lg justify-between gap-1 text-center text-xs">
+      <span>Left return <b className="block">{inches(left)}</b></span>
+      <span className="font-bold text-teal-800">Door opening <b className="block">{inches(opening)}</b></span>
+      <span>Right return <b className="block">{inches(right)}</b></span>
+    </div>}
+    <div className="pantry-viewport" style={{width:span*4.8+8,marginInline:"auto"}} ref={viewport}>
+      <div className="relative" style={showDoor ? {minWidth:span*2.9,width:'calc(var(--wall-unit) * '+span+')','--wall-unit':'clamp(2.9px, calc(100cqw / '+span+'), 4.8px)'} : undefined}>
+      {showDoor && <div aria-hidden="true" className="pantry-clearance" style={{gridTemplateColumns:[left,Number(opening),right].map(v=>v+'fr').join(' ')}}>
+        <div className="pantry-return" />
+        <div className="pantry-opening">{sliding && <div className="h-full w-1/2 border-r-2 border-dashed border-teal-800" />}</div>
+        <div className="pantry-return" />
+      </div>}
       {m ? <div className="pantry-front" style={{
-        '--run':Math.max(used(modules),1), '--space':Math.max(space,used(modules),1),
+        '--run':Math.max(used(modules),1), '--space':span,
         '--minimum':Math.ceil(used(modules)*2.9)+'px',
         marginLeft:alignment==='left'?0:'auto', marginRight:alignment==='right'?0:'auto'
       }}>
@@ -156,7 +170,12 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
         </button>
       })}
       </div> : <p className="p-4 text-center">Add a tower or use Auto-fit to get started.</p>}
+      </div>
     </div>
+    {showDoor && <p className="mx-auto mb-3 max-w-lg text-center text-xs text-stone-700">
+      {(left>0 || right>0) && 'Striped areas are side walls. '}
+      {sliding ? 'Drawers must fit entirely on one side of the dashed line within the opening.' : 'Drawers must fit fully inside the door opening.'}
+    </p>}
     <div className="mx-auto max-w-xl">
     {m && <>
       <div className="flex flex-wrap items-center justify-between gap-1">
@@ -189,7 +208,7 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
       {row('Adjustable shelf',0)}
       {(m.width>=24 || current.drawers.length>0) && <>{row('Slim drawer',6)}{row('Deep drawer',10)}</>}
       {!canDraw && <div role="status" className="my-2 rounded bg-amber-50 p-2 text-sm">
-        {m.width<24 ? 'This tower is shelves only. Choose 24″ or 30″ for drawers.' : 'The door blocks this tower. Move it fully inside the opening and clear of sliding doors to add drawers.'}
+        {m.width<24 ? 'This tower is shelves only. Choose 24″ or 30″ for drawers.' : sliding ? 'This tower must fit inside one half of the sliding door opening to allow drawers.' : 'A side wall blocks this tower. Move it fully inside the opening to add drawers.'}
         {modules.map((t,k)=>t.width>=24 && allowed(modules,k) && <button key={t.id} type="button" className="block min-h-11 font-bold underline" onClick={()=>{select(t.id);warn('')}}>Add drawers in Tower {k+1}</button>)}
       </div>}
       {canDraw && <div aria-live="polite" className="text-xs font-bold">
