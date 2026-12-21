@@ -1336,14 +1336,71 @@ function TowerConfigIcon({ code, compact = false }) {
   );
 }
 
-function WallRunEditor({ ceiling,opening,selectedBay,selectBay,onPantry, wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, grayBefore = 0, grayAfter = 0, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
-  const moveLabels =
-    wall === 'back'
-      ? { previous: '<', next: '>', previousTitle: 'Move left', nextTitle: 'Move right' }
-      : { previous: '<', next: '>', previousTitle: 'Move toward back wall', nextTitle: 'Move toward opening' };
+function InteractiveWall({room,corners,wall,height,facing,reversed,width,usable,runLength,selected,select}) {
+  // Stored runs start at the back or outer corner. Mirror that origin for left-facing elevations.
+  const alignment = getWallAlignment(room,wall);
+  const slack = Math.max(0,usable-runLength);
+  const offset = alignment==='right' ? slack : alignment==='center' ? slack/2 : 0;
+  const storedStart = getRunStarts(room,corners,{[wall]:facing})[wall];
+  const reserved = Math.max(0,width-usable);
+  const storedInset = storedStart - (reversed ? slack-offset : offset);
+  const before = Math.min(reserved,Math.max(0,reversed ? reserved-storedInset : storedInset));
+  const after = reserved-before;
+  const span = Math.max(1,width,reserved+runLength);
+  const segments = getModuleSegments(facing);
+  const scale = 5;
+  const inch = n=>n*scale;
+  const toX = n=>inch(before+offset+n);
+  const toY = n=>inch(height-n);
+  const track = useRef(null);
+  useEffect(()=>{
+    const el=track.current;
+    const target=el?.querySelector('[aria-pressed="true"]');
+    if(!target || !el.clientWidth) return;
+    const box=target.getBoundingClientRect(), frame=el.getBoundingClientRect();
+    if(box.left<frame.left || box.right>frame.right) el.scrollLeft+=box.left-frame.left+(box.width-frame.width)/2;
+  },[selected?.id,selected?.width,storedStart,facing.length,wall]);
+  return <div className="mx-auto max-w-2xl">
+    <div className="mb-1 flex flex-wrap justify-between text-xs text-stone-600">
+      <span>{formatInches(width)} wall · {formatInches(height)} high</span>
+      {reserved>0 && <span>Gray areas reserve {formatInches(reserved)} for corners</span>}
+    </div>
+    {!selected ? <p className="rounded border border-dashed bg-stone-50 p-5 text-center text-sm text-stone-600">Choose a tower above to start this wall.</p> : <div ref={track} className="overflow-x-auto rounded bg-stone-100 p-1">
+      <svg aria-label={wallLabels[wall]+' front view'} data-wall-elevation={wall}
+        viewBox={[-2,-2,inch(span)+4,inch(height)+4].join(' ')}
+        style={{width:'100%',minWidth:span*2.6,maxHeight:480}}>
+        <rect width={inch(span)} height={inch(height)} fill="#f9f8f6" />
+        <rect width={inch(before)} height={inch(height)} fill="#d6d3d1"/>
+        <rect x={inch(span-after)} width={inch(after)} height={inch(height)} fill="#d6d3d1"/>
+        <WallElevation wall={wall} height={height} runLength={runLength} segments={segments}
+          toX={toX} toY={toY} inch={inch} interactive/>
+        {segments.map(({module,start,length,center},i)=>{
+          const active=selected?.id===module.id;
+          return <g key={module.id} role="button" tabIndex={0} aria-pressed={active}
+            aria-label={'Tower '+(i+1)+', '+length+' inches'} className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-800"
+            onClick={()=>select(module.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(module.id)}}}>
+            <rect x={toX(start)} width={inch(length)} height={inch(height)} fill={active?'#ea580c':'transparent'} fillOpacity=".06"
+              stroke={active?'#c2410c':'transparent'} strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
+            <rect x={toX(center)-36} y="6" width="72" height="29" rx="5" fill={active?'#c2410c':'#44403c'}/>
+            <text x={toX(center)} y="26" textAnchor="middle" fontSize="17" fontWeight="bold" fill="white">{i+1} · {length}″</text>
+          </g>;
+        })}
+      </svg>
+    </div>}
+  </div>;
+}
+
+function WallRunEditor({ corners, room, onType, ceiling,opening,selectedBay,selectBay,onPantry, wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
   const runLength = getRunLength(modules);
   const availableLength = Math.max(0, numberValue(usableLength));
-  const graySpaceLength = Math.max(0, numberValue(rawLength) - availableLength);
+  const reversed = wall === 'left' || wall === 'leftReturn';
+  const facing = reversed ? [...modules].reverse() : modules;
+  const index = Math.max(0, facing.findIndex(m=>m.id===selectedBay));
+  const selected = facing[index];
+  const storedIndex = reversed ? modules.length-1-index : index;
+  const move = delta => onMove(wall,storedIndex,reversed ? -delta : delta);
+  const button = 'min-h-11 min-w-11 rounded border border-stone-300 px-2 font-bold disabled:opacity-35';
+  const choice = button+' aria-pressed:border-orange-700 aria-pressed:bg-orange-700 aria-pressed:text-white';
   const usageText = `${formatInches(runLength)} of ${formatInches(availableLength)} closet space`;
   const exceedsLength = runLength > availableLength + 0.01;
   const addConfiguration = (code) => onAdd(code, wall);
@@ -1379,156 +1436,63 @@ function WallRunEditor({ ceiling,opening,selectedBay,selectBay,onPantry, wall, a
         </div>
       </div>
       {exceedsLength && (
-        <div className="mb-3 rounded bg-red-50 px-3 py-2 text-sm font-bold text-red-700">
+        <div role="alert" className="mb-3 rounded bg-red-50 px-3 py-2 text-sm font-bold text-red-700">
           This wall exceeds the allowable closet space by {formatInches(runLength - availableLength)}.
         </div>
       )}
 
-      {wallHeight===72 ? <PantryEditor modules={wall==='left'||wall==='leftReturn'?[...modules].reverse():modules}
+      {wallHeight===72 ? <PantryEditor modules={facing}
         space={availableLength} wallWidth={rawLength} ceiling={ceiling} opening={opening} alignment={alignment} selected={selectedBay} select={selectBay}
-        create={newWalkPantry} onChange={next=>onPantry(wall==='left'||wall==='leftReturn'?[...next].reverse():next)} /> : <>
-      <div className={wallHeight === 72 ? 'mb-3 rounded border border-orange-200 bg-orange-50 p-2' : 'mb-3 grid grid-cols-4 gap-2 rounded border border-orange-200 bg-orange-50 p-2 sm:grid-cols-7'}>
-        {(wallHeight === 72 ? [pantryConfig] : moduleConfigs).map((config) => (
-          <button
-            key={config.code}
-            type="button"
-            onClick={() => addConfiguration(config.code)}
-            aria-label={`Add ${config.label} to ${wallLabels[wall]}`}
-            title={`${config.label} - ${config.defaultWidth}" default bay`}
-            className={wallHeight === 72 ? 'relative flex w-full items-center gap-3 rounded border border-stone-200 bg-white p-2 text-left hover:border-brand-orange' : 'relative grid min-h-[88px] place-items-center rounded border border-stone-200 bg-white px-2 py-2 transition hover:border-brand-orange hover:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange'}
-          >
-            <TowerConfigIcon code={config.code} />
-            {wallHeight === 72 ? (
-              <span className="pr-5 text-xs text-stone-600">
-                <strong className="mb-1 block text-sm text-stone-950">Add 72″ pantry shelving</strong>
-                Two fixed and two adjustable shelves. Choose an 18″, 21″, 24″ or 30″ bay after adding.
-              </span>
-            ) : <span className="sr-only">{config.label}</span>}
-            <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded bg-orange-50 text-xs font-bold leading-none text-brand-orange">+</span>
-          </button>
-        ))}
+        create={newWalkPantry} onChange={next=>onPantry(reversed?[...next].reverse():next)} /> : <>
+      <h3 className="mb-2 text-sm font-bold">Add a tower to this wall</h3>
+      <div className="mb-3 grid grid-cols-4 gap-1 sm:grid-cols-8">
+        {moduleConfigs.map(config=>
+          <button type="button" key={config.code} onClick={()=>addConfiguration(config.code)}
+            aria-label={'Add '+config.label+' to '+wallLabels[wall]}
+            className="flex min-w-0 flex-col items-center gap-1 rounded border border-stone-200 p-1 text-[11px] font-semibold leading-tight hover:border-brand-orange">
+            <TowerConfigIcon code={config.code} compact />
+            {config.label}
+          </button>)}
       </div>
-
-      <div className="min-h-[128px] min-w-0 rounded border border-dashed border-stone-300 bg-stone-50 p-2 pr-4 sm:pr-2">
-        {modules.length === 0 ? (
-          <div className="flex h-[108px] items-stretch gap-2">
-            {grayBefore > 0 && (
-              <div className="grid min-w-[92px] place-items-center rounded border border-dashed border-stone-500 bg-stone-300/70 px-2 text-center text-xs font-bold text-stone-700">
-                Corner reach<br />{formatInches(grayBefore)}
-              </div>
-            )}
-            <div className="grid flex-1 place-items-center text-center text-sm font-semibold text-stone-500">
-              Choose an available configuration to start this wall.
-            </div>
-            {grayAfter > 0 && (
-              <div className="grid min-w-[92px] place-items-center rounded border border-dashed border-stone-500 bg-stone-300/70 px-2 text-center text-xs font-bold text-stone-700">
-                Corner reach<br />{formatInches(grayAfter)}
-              </div>
-            )}
+      <div className="mb-2 grid grid-cols-3 text-center text-xs">
+        <span>Usable width<b className="block">{formatInches(availableLength)}</b></span>
+        <span>Used<b className="block">{formatInches(runLength)}</b></span>
+        <span className={exceedsLength?'text-red-700':'text-teal-800'}>{exceedsLength?'Too wide by':'Available'}<b className="block">{formatInches(Math.abs(availableLength-runLength))}</b></span>
+      </div>
+      <InteractiveWall room={room} corners={corners} wall={wall} height={wallHeight} facing={facing} reversed={reversed}
+        width={numberValue(rawLength)} usable={availableLength} runLength={runLength} selected={selected} select={selectBay}/>
+      {selected && <div className="mx-auto mt-2 max-w-xl rounded-lg border border-stone-200 p-3 text-xs" data-tower-editor={wall}>
+        <div className="flex items-center justify-between gap-1">
+          <div aria-live="polite"><strong className="text-sm">Tower {index+1} · {formatInches(selected.width)}</strong>
+            <p>{selected.label || towerNames[selected.code]}</p></div>
+          <div className="flex gap-1">
+            <button type="button" className={button+' text-lg'} disabled={!index} aria-label="Move tower left" onClick={()=>move(-1)}>←</button>
+            <button type="button" className={button+' text-lg'} disabled={index===facing.length-1} aria-label="Move tower right" onClick={()=>move(1)}>→</button>
           </div>
-        ) : (
-          <div className="min-w-0 overflow-x-auto pr-2">
-            <div className="flex min-h-[126px] items-stretch">
-              {grayBefore > 0 && (
-                <div className="grid min-w-[92px] place-items-center rounded-l border border-dashed border-stone-500 bg-stone-300/70 px-2 text-center text-xs font-bold text-stone-700">
-                  Corner reach<br />{formatInches(grayBefore)}
-                </div>
-              )}
-              {modules.map((module, index) => {
-                const widthOptions = getWalkInWidthOptions(module.code);
-                const supportedWidthOptions = getWalkInSupportedWidthOptions(modules, index, widthOptions, wallHeight, productBySignature, productCatalog, isCatalogReady);
-
-                return (
-                  <div key={module.id} className="group flex shrink-0 items-stretch">
-                    {index === 0 && <div className="w-2 rounded-l bg-stone-300" title="Side panel" />}
-                    <div
-                      className={`flex flex-col justify-between border-y border-stone-300 p-2 ${index % 2 ? 'bg-orange-50' : 'bg-white'}`}
-                      style={{ width: '68px' }}
-                      title={module.label}
-                    >
-                      <div className="grid justify-items-center gap-1">
-                        <TowerConfigIcon code={module.code} compact />
-                        <div className="text-xs font-bold text-stone-600">{formatInches(module.width)}</div>
-                      </div>
-                      <label className="mt-1 flex items-center gap-1">
-                        <select
-                          value={module.width}
-                          onChange={(event) => onWidthChange(wall, module.id, Number(event.target.value))}
-                          className="min-w-0 flex-1 rounded border border-stone-300 bg-white px-1.5 py-1 text-xs font-bold text-stone-700"
-                        >
-                          {supportedWidthOptions.length === 0 ? (
-                            <option value={module.width}>No width options</option>
-                          ) : supportedWidthOptions.map((width) => (
-                            <option key={width} value={width}>
-                              {width}" bay
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="mt-2 grid grid-cols-3 gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onMove(wall, index, -1)}
-                          disabled={index === 0}
-                          className="grid h-7 place-items-center rounded border border-stone-300 bg-white text-xs font-bold text-stone-700 disabled:opacity-25"
-                          title={moveLabels.previousTitle}
-                          aria-label={`${moveLabels.previousTitle}: ${module.label}`}
-                        >
-                          {moveLabels.previous}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onMove(wall, index, 1)}
-                          disabled={index === modules.length - 1}
-                          className="grid h-7 place-items-center rounded border border-stone-300 bg-white text-xs font-bold text-stone-700 disabled:opacity-25"
-                          title={moveLabels.nextTitle}
-                          aria-label={`${moveLabels.nextTitle}: ${module.label}`}
-                        >
-                          {moveLabels.next}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onRemove(wall, module.id)}
-                          className="grid h-7 place-items-center rounded border border-red-200 bg-white text-sm font-bold text-red-700 hover:bg-red-50"
-                          title="Remove tower"
-                          aria-label={`Remove ${module.label}`}
-                        >
-                          ×
-                        </button>
-                      </div>
-                    </div>
-                    <div className="w-2 bg-stone-300" title={index === modules.length - 1 ? 'Side panel' : 'Shared divider panel'} />
-                  </div>
-                );
-              })}
-              {grayAfter > 0 && (
-                <div className="grid min-w-[92px] place-items-center rounded-r border border-dashed border-stone-500 bg-stone-300/70 px-2 text-center text-xs font-bold text-stone-700">
-                  Corner reach<br />{formatInches(grayAfter)}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs sm:grid-cols-4">
-        <div className="rounded bg-white px-2 py-1.5">
-          <div className="font-semibold text-stone-500">Space used</div>
-          <div className={`text-sm font-bold ${exceedsLength ? 'text-red-700' : 'text-stone-950'}`}>{modules.length ? formatInches(runLength) : '-'}</div>
         </div>
-        <div className="rounded bg-white px-2 py-1.5">
-          <div className="font-semibold text-stone-500">Closet space</div>
-          <div className="text-sm font-bold text-stone-950">{formatInches(availableLength)}</div>
+        <p className="my-1 text-stone-600">Select a tower above to edit it. Use the arrows to change its position.</p>
+        <div className="flex items-center justify-between border-t">
+          <strong>Tower width</strong>
+          <button type="button" className="min-h-11 font-bold text-red-700" onClick={()=>{
+            selectBay((facing[index+1] || facing[index-1])?.id ?? null);
+            onRemove(wall,selected.id);
+          }}>Remove tower</button>
         </div>
-        <div className="rounded bg-white px-2 py-1.5">
-          <div className="font-semibold text-stone-500">Towers</div>
-          <div className="text-sm font-bold text-stone-950">{modules.length || '-'}</div>
+        <div className="flex gap-1" role="group" aria-label="Tower width">
+          {getWalkInSupportedWidthOptions(modules,storedIndex,getWalkInWidthOptions(selected.code),wallHeight,productBySignature,productCatalog,isCatalogReady).map(w=>
+            <button type="button" className={choice+' flex-1'} key={w} aria-pressed={Number(selected.width)===w}
+              onClick={()=>onWidthChange(wall,selected.id,w)}>{w}″</button>)}
         </div>
-        <div className="rounded bg-white px-2 py-1.5">
-          <div className="font-semibold text-stone-500">{graySpaceLength > 0 ? 'Gray space' : 'Height'}</div>
-          <div className="text-sm font-bold text-stone-950">{graySpaceLength > 0 ? formatInches(graySpaceLength) : formatInches(wallHeight)}</div>
+        {exceedsLength && <p className="mt-2 rounded bg-red-50 p-2 font-bold text-red-800">Too wide by {formatInches(runLength-availableLength)}. Reduce the width or remove a tower.</p>}
+        <h3 className="mb-2 mt-3 font-bold">Tower type</h3>
+        <div className="grid grid-cols-2 gap-1" role="group" aria-label="Tower type">
+          {moduleConfigs.map(c=><button type="button" key={c.code} className={choice}
+            disabled={!getWalkInWidthOptions(c.code).includes(Number(selected.width))}
+            aria-pressed={(['S7','S8'].includes(selected.code)?'SHELF':selected.code)===c.code}
+            onClick={()=>onType(wall,selected.id,c)}>{c.label}</button>)}
         </div>
-      </div>
+        {Number(selected.width)<24 && <p className="mt-2">{Number(selected.width)===21?'21″ towers are shelves only. ':''}Choose 24″ or 30″ for drawer options.</p>}
+      </div>}
       </>}
     </section>
   );
@@ -1708,6 +1672,82 @@ function buildWalkInTowerLayout(height, code, module) {
   };
 }
 
+function WallElevation({wall, height, runLength, segments, toX, toY, inch, interactive=false}) {
+  if (!segments.length) return null;
+  const panelXs = [0, ...segments.slice(1).map((segment) => segment.start - panelThickness), runLength - panelThickness];
+  return <>
+  {height !== 72 && <rect x={toX(0)} y={toY(toeKickHeight)} width={inch(runLength)} height={inch(toeKickHeight)} className="fill-stone-200 stroke-stone-500" />}
+  {panelXs.map((x, index) => (
+    <rect
+      key={`${wall}-panel-${index}`}
+      x={toX(x)}
+      y={toY(height)}
+      width={inch(panelThickness)}
+      height={inch(height)}
+      className="fill-brand-panel stroke-stone-900"
+    />
+  ))}
+  {segments.map((segment, segmentIndex) => {
+    const code = getWalkInLayoutCode(segment.module, height);
+    const layout = buildWalkInTowerLayout(height, code, segment.module);
+
+    return (
+      <g key={segment.module.id || `${wall}-segment-${segmentIndex}`}>
+        {layout.shelves.map((shelf, shelfIndex) => (
+          <g key={`${wall}-${segmentIndex}-shelf-${shelfIndex}`}>
+          <rect
+            key={`${wall}-${segmentIndex}-shelf-${shelfIndex}`}
+            x={toX(segment.start)}
+            y={toY(shelf.y + panelThickness)}
+            width={inch(segment.length)}
+            height={inch(panelThickness)}
+            className={shelf.fixed ? 'fill-stone-300 stroke-stone-900' : 'fill-white stroke-stone-600'}
+          />
+          {!interactive && <text x={toX(segment.start) + 3} y={toY(shelf.y + panelThickness) - 3} fontSize="8" fontWeight="600" fill="#44403c">{shelf.fixed ? 'FS' : 'SH'}</text>}
+          </g>
+        ))}
+        {layout.rods.map((rod, rodIndex) => (
+          <g key={`${wall}-${segmentIndex}-rod-${rodIndex}`}>
+            <line
+              x1={toX(segment.start + 2)}
+              y1={toY(rod.y)}
+              x2={toX(segment.start + segment.length - 2)}
+              y2={toY(rod.y)}
+              className="stroke-stone-500"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+            <circle cx={toX(segment.start + 1.2)} cy={toY(rod.y)} r="3" className="fill-stone-500" />
+            <circle cx={toX(segment.start + segment.length - 1.2)} cy={toY(rod.y)} r="3" className="fill-stone-500" />
+          </g>
+        ))}
+        {layout.drawers.map((drawer, drawerIndex) => (
+          <g key={`${wall}-${segmentIndex}-drawer-${drawerIndex}`}>
+            <rect
+              x={toX(segment.start - drawerSideOverlay)}
+              y={toY(drawer.centerY + drawer.height / 2)}
+              width={inch(segment.length + drawerSideOverlay * 2)}
+              height={inch(drawer.height)}
+              className="fill-brand-panel stroke-stone-700"
+            />
+            <rect
+              x={toX(segment.start + segment.length / 2 - drawerPullLength / 2)}
+              y={toY(drawer.centerY) - 2}
+              width={inch(drawerPullLength)}
+              height="4"
+              rx="1"
+              className="fill-stone-300 stroke-stone-500"
+            />
+          </g>
+        ))}
+      </g>
+    );
+  })}
+  <line x1={toX(0)} y1={toY(0)} x2={toX(runLength)} y2={toY(0)} className="stroke-stone-950" strokeWidth="2" />
+  <line x1={toX(0)} y1={toY(height)} x2={toX(runLength)} y2={toY(height)} className="stroke-stone-950" strokeWidth="2" />
+  </>;
+}
+
 function WalkInFrontViews({ room, runs, wallPrices }) {
   const wallEntries = planWalls
     .map((wall) => [wall, runs[wall] || []])
@@ -1734,7 +1774,7 @@ function WalkInFrontViews({ room, runs, wallPrices }) {
     const toY = (value) => padding + (height - value) * scale;
     const inch = (value) => value * scale;
     const segments = getModuleSegments(elevationModules);
-    const panelXs = [0, ...segments.slice(1).map((segment) => segment.start - panelThickness), runLength - panelThickness];
+
 
     return (
       <div key={wall} data-wall-view={wall} className="print-break-avoid min-w-0 rounded border border-stone-100 bg-white p-2">
@@ -1744,75 +1784,7 @@ function WalkInFrontViews({ room, runs, wallPrices }) {
         </div>
         <div className="mb-1 text-[11px] font-semibold text-stone-500">Room-facing elevation — left and right match the view from inside the closet.</div>
         <svg data-drawing-title={`${wallLabels[wall]} Front View`} data-module-order={elevationModules.map((module) => module.id || `${module.code}-${module.width}`).join('|')} viewBox={`0 0 ${viewWidth} ${viewHeight}`} className="h-auto w-full bg-white">
-          {height !== 72 && <rect x={toX(0)} y={toY(toeKickHeight)} width={inch(runLength)} height={inch(toeKickHeight)} className="fill-stone-200 stroke-stone-500" />}
-          {panelXs.map((x, index) => (
-            <rect
-              key={`${wall}-panel-${index}`}
-              x={toX(x)}
-              y={toY(height)}
-              width={inch(panelThickness)}
-              height={inch(height)}
-              className="fill-brand-panel stroke-stone-900"
-            />
-          ))}
-          {segments.map((segment, segmentIndex) => {
-            const code = getWalkInLayoutCode(segment.module, height);
-            const layout = buildWalkInTowerLayout(height, code, segment.module);
-
-            return (
-              <g key={segment.module.id || `${wall}-segment-${segmentIndex}`}>
-                {layout.shelves.map((shelf, shelfIndex) => (
-                  <g key={`${wall}-${segmentIndex}-shelf-${shelfIndex}`}>
-                  <rect
-                    key={`${wall}-${segmentIndex}-shelf-${shelfIndex}`}
-                    x={toX(segment.start)}
-                    y={toY(shelf.y + panelThickness)}
-                    width={inch(segment.length)}
-                    height={inch(panelThickness)}
-                    className={shelf.fixed ? 'fill-stone-300 stroke-stone-900' : 'fill-white stroke-stone-600'}
-                  />
-                  <text x={toX(segment.start) + 3} y={toY(shelf.y + panelThickness) - 3} fontSize="8" fontWeight="600" fill="#44403c">{shelf.fixed ? 'FS' : 'SH'}</text>
-                  </g>
-                ))}
-                {layout.rods.map((rod, rodIndex) => (
-                  <g key={`${wall}-${segmentIndex}-rod-${rodIndex}`}>
-                    <line
-                      x1={toX(segment.start + 2)}
-                      y1={toY(rod.y)}
-                      x2={toX(segment.start + segment.length - 2)}
-                      y2={toY(rod.y)}
-                      className="stroke-stone-500"
-                      strokeWidth="4"
-                      strokeLinecap="round"
-                    />
-                    <circle cx={toX(segment.start + 1.2)} cy={toY(rod.y)} r="3" className="fill-stone-500" />
-                    <circle cx={toX(segment.start + segment.length - 1.2)} cy={toY(rod.y)} r="3" className="fill-stone-500" />
-                  </g>
-                ))}
-                {layout.drawers.map((drawer, drawerIndex) => (
-                  <g key={`${wall}-${segmentIndex}-drawer-${drawerIndex}`}>
-                    <rect
-                      x={toX(segment.start - drawerSideOverlay)}
-                      y={toY(drawer.centerY + drawer.height / 2)}
-                      width={inch(segment.length + drawerSideOverlay * 2)}
-                      height={inch(drawer.height)}
-                      className="fill-brand-panel stroke-stone-700"
-                    />
-                    <rect
-                      x={toX(segment.start + segment.length / 2 - drawerPullLength / 2)}
-                      y={toY(drawer.centerY) - 2}
-                      width={inch(drawerPullLength)}
-                      height="4"
-                      rx="1"
-                      className="fill-stone-300 stroke-stone-500"
-                    />
-                  </g>
-                ))}
-              </g>
-            );
-          })}
-          <line x1={toX(0)} y1={toY(0)} x2={toX(runLength)} y2={toY(0)} className="stroke-stone-950" strokeWidth="2" />
-          <line x1={toX(0)} y1={toY(height)} x2={toX(runLength)} y2={toY(height)} className="stroke-stone-950" strokeWidth="2" />
+          <WallElevation wall={wall} height={height} runLength={runLength} segments={segments} toX={toX} toY={toY} inch={inch} />
           <g aria-label="Tower order from left to right">
             <text x={legendX} y="42" className="drawing-title">Tower order</text>
             <text x={legendX} y="60" className="drawing-subtitle">Left to right</text>
@@ -1843,7 +1815,7 @@ function WalkInFrontViews({ room, runs, wallPrices }) {
 
 function TopDownPlan({ room, runs, corners, evaluation, onPickBay }) {
   const bayAction = (wall,module,index) => {
-    if (!onPickBay || getWallHeight(room,wall)!==72) return {};
+    if (!onPickBay) return {};
     const reversed=wall==='left'||wall==='leftReturn';
     const number=reversed ? runs[wall].length-index : index+1;
     const open=()=>onPickBay(wall,module.id);
@@ -3397,7 +3369,7 @@ function WalkInPlanner() {
   const setRoomName = (roomName) => setRoom((current) => ({ ...current, roomName }));
   const [corners, setCorners] = useState({ backLeft: 'back', backRight: 'back', entranceLeft: 'left', entranceRight: 'right', ...(requestedPlan?.corners || {}) });
   const [focusedWall,setFocusedWall] = useState('back');
-  const [pantryBays,setPantryBays] = useState({});
+  const [selectedBays,setSelectedBays] = useState({});
   const [viewMode, setViewMode] = useState('plan');
   const [roomCaptured, setRoomCaptured] = useState(Boolean(requestedPlan));
   const [rawRuns, setRuns] = useState({
@@ -3531,15 +3503,23 @@ function WalkInPlanner() {
     );
   }
 
+  const changeWallType = (wall,id,config) => {
+    setRuns(current=>({...current,[wall]:current[wall].map(m=>
+      m.id===id && getWalkInWidthOptions(config.code).includes(Number(m.width))
+        ? {...m,code:config.code,label:config.label} : m)}));
+  };
+
   const addModule = (code, wall = 'back') => {
     const choices = getWallHeight(room, wall) === 72 ? [pantryConfig] : moduleConfigs;
     if (!choices.some(config => config.code === code)) return;
     if (wall === 'leftReturn' || wall === 'rightReturn') {
       setEnabledWalls((current) => ({ ...current, [wall]: true }));
     }
+    const added=createModule(code);
+    setSelectedBays(prev=>({...prev,[wall]:added.id}));
     setRuns((current) => ({
       ...current,
-      [wall]: [...current[wall], createModule(code)],
+      [wall]: [...current[wall], added],
     }));
   };
 
@@ -3603,7 +3583,7 @@ function WalkInPlanner() {
   const visibleWalls = planWalls.filter(wall=>!wall.endsWith('Return') || enabledWalls[wall]);
   const pantryWalls = visibleWalls.filter(wall=>getWallHeight(room,wall)===72);
   const hasPantry = pantryWalls.length>0;
-  const currentWall = pantryWalls.includes(focusedWall) ? focusedWall : pantryWalls[0];
+  const currentWall = visibleWalls.includes(focusedWall) ? focusedWall : visibleWalls[0];
   const returnOptions = (
             <div className="mb-3 rounded border border-orange-200 bg-orange-50 p-3">
               <div className="text-xs font-bold uppercase text-stone-600">Return Wall Closets</div>
@@ -3658,6 +3638,7 @@ function WalkInPlanner() {
             }
             return next;
           });
+          setViewMode('plan');
           setRoomCaptured(true);
           window.requestAnimationFrame(() => {
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3688,7 +3669,7 @@ function WalkInPlanner() {
           </div>
           <div className="mb-3 flex flex-wrap items-center justify-center gap-1">
             {[
-              ...(hasPantry ? [['plan','Front view'],['floor','Floor plan']] : [['plan','Plan view']]),
+              ['plan','Front view'], ['floor','Floor plan'],
               ['3d', 'View in 3D'],
             ].map(([mode, label]) => (
               <button
@@ -3704,32 +3685,30 @@ function WalkInPlanner() {
               </button>
             ))}
           </div>
-          {hasPantry && viewMode==='plan' ? null : viewMode!=='3d' ? (
+          {viewMode==='plan' ? null : viewMode!=='3d' ? (
             <>
-              {hasPantry && <p className="mb-2 text-sm">Tap a pantry tower to edit its wall.</p>}
+              <p className="mb-2 text-sm">Select a tower to edit its wall.</p>
               <TopDownPlan room={room} runs={runs} corners={corners} evaluation={evaluation}
-                onPickBay={hasPantry ? (wall,id)=>{
+                onPickBay={(wall,id)=>{
                   setFocusedWall(wall);
-                  setPantryBays(prev=>({...prev,[wall]:id}));
+                  setSelectedBays(prev=>({...prev,[wall]:id}));
                   setViewMode('plan');
-                } : undefined} />
+                }} />
             </>
           ) : (
             <WalkIn3DPreview room={room} runs={runs} corners={corners} evaluation={evaluation} />
           )}
           <section className="mt-2 min-w-0">
-            {hasPantry && viewMode==='plan' && <div className="mb-2 flex flex-wrap justify-center gap-1" role="group" aria-label="Pantry wall">
-              {pantryWalls.map(wall=><button key={wall} type="button" aria-pressed={wall===currentWall}
+            {viewMode==='plan' && <div className="mb-2 flex flex-wrap justify-center gap-1" role="group" aria-label="Select wall">
+              {visibleWalls.map(wall=><button key={wall} type="button" aria-pressed={wall===currentWall}
                 onClick={()=>setFocusedWall(wall)} className={'min-h-11 rounded border px-3 text-xs font-bold '+(currentWall===wall?'bg-stone-900 text-white':'border-stone-300')}>{wallLabels[wall]}</button>)}
             </div>}
-            {!hasPantry && <h2 className="mb-3 text-base font-bold text-stone-950">Wall Configurations</h2>}
-            {hasPantry ? null : returnOptions}
             <div className="grid gap-3">
               {visibleWalls.map((wall) => (
-                <div key={wall} className="min-w-0" hidden={pantryWalls.includes(wall) && (viewMode!=='plan'||currentWall!==wall)}>
+                <div key={wall} className="min-w-0" hidden={viewMode!=='plan'||currentWall!==wall}>
                 <WallRunEditor
                   ceiling={room.ceilingHeight} opening={room.openingWidth}
-                  selectedBay={pantryBays[wall]} selectBay={id=>setPantryBays(prev=>({...prev,[wall]:id}))}
+                  selectedBay={selectedBays[wall]} selectBay={id=>setSelectedBays(prev=>({...prev,[wall]:id}))}
                   wall={wall}
                   onPantry={next=>setRuns(current=>({...current,[wall]:next}))}
                   wallHeight={getWallHeight(room, wall)}
@@ -3740,18 +3719,7 @@ function WalkInPlanner() {
                   usableLength={evaluation.usable[wall]}
                   rawLength={wall === 'back' ? room.backWidth : wall === 'left' ? room.leftDepth : wall === 'right' ? room.rightDepth : wall === 'leftReturn' ? room.openingLeft : room.openingRight}
                   modules={runs[wall]}
-                  grayBefore={
-                    wall === 'back' && runs.back.length > 0 && corners.backLeft === 'left' ? cornerStopDistance
-                      : wall === 'left' && runs.back.length > 0 && corners.backLeft === 'back' ? cornerStopDistance
-                        : wall === 'right' && runs.back.length > 0 && corners.backRight === 'back' ? cornerStopDistance
-                          : wall === 'leftReturn' && runs.leftReturn.length > 0 && corners.entranceLeft === 'left' ? cornerStopDistance
-                            : wall === 'rightReturn' && runs.rightReturn.length > 0 && corners.entranceRight === 'right' ? cornerStopDistance : 0
-                  }
-                  grayAfter={
-                    runs.back.length > 0 && wall === 'back' && corners.backRight === 'right' ? cornerStopDistance
-                      : wall === 'left' && runs.leftReturn.length > 0 && corners.entranceLeft === 'leftReturn' ? cornerStopDistance
-                        : wall === 'right' && runs.rightReturn.length > 0 && corners.entranceRight === 'rightReturn' ? cornerStopDistance : 0
-                  }
+                  room={room} corners={corners} onType={changeWallType}
                   onAdd={addModule}
                   onDropModule={addModule}
                   onRemove={removeModule}
@@ -3764,7 +3732,7 @@ function WalkInPlanner() {
                 </div>
               ))}
             </div>
-            {hasPantry && <details className="my-3"><summary className="cursor-pointer py-3 text-sm font-bold">Return wall options</summary>{returnOptions}</details>}
+            {viewMode==='plan' && <details className="my-3"><summary className="cursor-pointer py-3 text-sm font-bold">Return wall options</summary>{returnOptions}</details>}
           </section>
         </section>
         <aside className="min-w-0 border-t border-stone-200 bg-stone-50 p-3">
