@@ -1,4 +1,4 @@
-import { PantryOptions, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { AvailableProducts, PantryOptions, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
 import { fitPantry, emptyPantry } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { getReachInStart } from './wallAlignment.js';
@@ -3166,7 +3166,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
               ))}
             </div>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="print-hide mt-3 flex flex-wrap gap-2">
             <a href={planUrl} className="rounded bg-brand-orange px-3 py-2 text-sm font-bold text-white hover:bg-orange-700">Open editable plan</a>
             <a href="/" className="rounded border border-stone-300 px-3 py-2 text-sm font-bold text-stone-700 hover:bg-stone-50">Start new plan</a>
             <ConsultationCta />
@@ -3218,12 +3218,13 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
                 <TechnicalDrawing drawing={drawing} />
               </div>
             </section>
+            <AvailableProducts kits={[evaluation.match]} parts={extraParts} />
             <AddedPartsSection items={addedPartsSummary(extraParts)} plannedWidths={plannedWidths} />
             <PartsList parts={buildPickList([...parts, ...addedPartRows])} />
           </div>
 
           <aside className="order-first grid min-w-0 gap-3 self-start">
-            <form className="rounded border border-stone-200 bg-white p-4" onSubmit={submitForVerification}>
+            <form className="print-hide rounded border border-stone-200 bg-white p-4" onSubmit={submitForVerification}>
               <h2 className="text-base font-bold text-stone-950">Save Plan</h2>
               {submitStatus.state === 'success' ? (
                 <div className="mt-3">
@@ -4077,11 +4078,13 @@ export default function App({ internalRenderer = false }) {
       (reachInDoorType!=='sliding' || start+length<=center+.01 || start>=center-.01);
   };
   const customizePantry = Number(plannerHeight)===72 && !plannerModules.some(m=>m.code==='PN2D');
+  const pantryStarted = useRef(Boolean(requestedReachInPlan));
   const enterReachInConfiguration = () => {
     trackPlannerEvent('reach_configration');
-    if (customizePantry && !plannerModules.length) {
+    if (customizePantry && !pantryStarted.current && !plannerModules.length) {
       setPlannerModules(fitPantry(Number(wallWidth)-2,Number(reachInOpeningLeft),Number(reachInOpeningRight)).map(newPantry));
     }
+    if (customizePantry) pantryStarted.current = true;
     setReachInRoomCaptured(true);
     window.requestAnimationFrame(() => {
       window.scrollTo({ top: 0, behavior: 'smooth' });

@@ -1,4 +1,4 @@
-import { PantryOptions, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { AvailableProducts, PantryOptions, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
 import { fitPantry, emptyPantry, pantryLayout } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { walkInEstimate, wallPricesFromSummaries } from './wallPrices.js';
@@ -17,7 +17,7 @@ import { createRoot } from 'react-dom/client';
 import PlannerSiteLayout from './PlannerSiteLayout.jsx';
 import PublicPlanDrawing from './PublicPlanDrawing.jsx';
 import { startPlanSnapshot } from './planSnapshot.js';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows, Edges, OrbitControls } from '@react-three/drei';
 import './styles.css';
 import { getPlannerContact, hasPlannerContact, rememberPlannerContact } from './contactSession';
@@ -2166,7 +2166,7 @@ function WalkInRoom3D({ room, runs, corners }) {
   const leftDepth = Math.max(1, numberValue(room.leftDepth));
   const rightDepth = Math.max(1, numberValue(room.rightDepth));
   const maxDepth = Math.max(leftDepth, rightDepth);
-  const maxHeight = Math.max(...['back', 'left', 'right'].map((wall) => getWallHeight(room, wall)));
+  const maxHeight = Math.max(...planWalls.filter(w=>!w.endsWith('Return') || runs[w]?.length).map(w=>getWallHeight(room,w)));
   const roomWallMaterial = { color: '#f2f0ea', roughness: 0.96, metalness: 0, transparent: true, opacity: 0.08, depthWrite: false };
   const floorMaterial = { color: '#d9c19a', roughness: 0.68, metalness: 0 };
 
@@ -2215,15 +2215,41 @@ function WalkInOrbitHintBadge() {
   );
 }
 
+function FitWalkInCamera({width, height, depth}) {
+  const {camera, controls, size, invalidate} = useThree();
+  React.useLayoutEffect(() => {
+    if (!controls || !size.width || !size.height) return;
+    const target = controls.target.set(0,height/2,0);
+    const view = camera.position.clone().set(.85,.25,.95).normalize();
+    const right = view.clone().cross(camera.up).normalize();
+    const up = right.clone().cross(view);
+    const slope = Math.tan(camera.fov*Math.PI/360);
+    // Project all eight room corners onto the two camera axes.
+    let distance = 0;
+    for (const x of [-width/2,width/2]) for (const y of [-height/2,height/2]) for (const z of [-depth/2,depth/2]) {
+      const corner = view.clone().set(x,y,z);
+      const extent = Math.max(Math.abs(corner.dot(right))*size.height/size.width, Math.abs(corner.dot(up)));
+      distance = Math.max(distance, corner.dot(view)+1.1*extent/slope);
+    }
+    controls.maxDistance = distance*3;
+    camera.far = Math.max(1200,distance*5);
+    camera.position.copy(target).addScaledVector(view,distance);
+    camera.updateProjectionMatrix();
+    controls.update();
+    invalidate();
+  },[camera,controls,width,height,depth,size.width,size.height,invalidate]);
+  return null;
+}
+
 function WalkIn3DPreview({ room, runs, corners, evaluation, compact = false, thumbnail = false, capture = false }) {
   const hasConfiguredTowers = Object.values(runs).some((wallRuns) => wallRuns.length > 0);
   const orbitBackWidth = Math.max(1, numberValue(room.backWidth));
   const orbitLeftDepth = Math.max(1, numberValue(room.leftDepth));
   const orbitRightDepth = Math.max(1, numberValue(room.rightDepth));
   const orbitMaxDepth = Math.max(orbitLeftDepth, orbitRightDepth);
-  const orbitMaxHeight = Math.max(...['back', 'left', 'right'].map((wall) => getWallHeight(room, wall)));
+  const orbitMaxHeight = Math.max(...planWalls.filter(w=>!w.endsWith('Return') || runs[w]?.length).map(w=>getWallHeight(room,w)));
   const orbitRoomRadius = Math.max(orbitBackWidth, orbitMaxDepth, orbitMaxHeight) * 1.35;
-  const orbitCameraTarget = [0, orbitMaxHeight * 0.45, -orbitMaxDepth * 0.22];
+  const orbitCameraTarget = [0, orbitMaxHeight / 2, 0];
 
   return (
     <section className={compact ? 'h-full' : 'rounded border border-stone-200 bg-white p-3'}>
@@ -2263,9 +2289,10 @@ function WalkIn3DPreview({ room, runs, corners, evaluation, compact = false, thu
             enablePan
             target={orbitCameraTarget}
             minDistance={Math.max(72, orbitRoomRadius * 0.55)}
-            maxDistance={Math.max(260, orbitRoomRadius * 2.4)}
+
             maxPolarAngle={Math.PI * 0.49}
           />
+          <FitWalkInCamera width={orbitBackWidth} height={orbitMaxHeight} depth={orbitMaxDepth} />
         </Canvas>
       </div>
     </section>
@@ -2924,7 +2951,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
               ))}
             </div>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="print-hide mt-3 flex flex-wrap gap-2">
             <a href={planUrl} className="rounded bg-brand-orange px-3 py-2 text-sm font-bold text-white hover:bg-orange-700">Open editable plan</a>
             <a href="/walkin.html?type=walk-in" className="rounded border border-stone-300 px-3 py-2 text-sm font-bold text-stone-700 hover:bg-stone-50">Start new walk-in</a>
             <ConsultationCta />
@@ -2956,12 +2983,13 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
             <div ref={frontDrawingsRef} data-saved-plan-drawing="Wall Elevations">
               <WalkInFrontViews room={room} runs={runs} wallPrices={wallPrices} />
             </div>
+            <AvailableProducts kits={pricing.wallSummaries.map(s=>s.match)} parts={extraParts} />
             <AddedPartsSection items={addedPartsSummary(extraParts)} plannedWidths={plannedWidths} />
             <PartsList parts={buildPickList([...parts, ...addedPartRows])} />
           </div>
 
           <aside className="order-first grid min-w-0 gap-3 self-start">
-            <form className="rounded border border-stone-200 bg-white p-4" onSubmit={submitForVerification}>
+            <form className="print-hide rounded border border-stone-200 bg-white p-4" onSubmit={submitForVerification}>
               <h2 className="text-base font-bold text-stone-950">Save Plan</h2>
               {submitStatus.state === 'success' ? (
                 <div className="mt-3">
@@ -3015,7 +3043,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
                 {planWalls.map((wall) => (
                   <div key={wall} className="rounded bg-stone-50 px-2 py-1.5">
                     <div className="font-bold text-stone-950">{wallLabels[wall]}</div>
-                    <div>{runs[wall].length ? runs[wall].map((module) => `${getWalkInLayoutCode(module, getWallHeight(room, wall))} ${module.width}"`).join(', ') : '-'}</div>
+                    <div>{runs[wall].length ? (wall==='left'||wall==='leftReturn' ? [...runs[wall]].reverse() : runs[wall]).map((module) => `${getWalkInLayoutCode(module, getWallHeight(room, wall))} ${module.width}"`).join(', ') : '-'}</div>
                   </div>
                 ))}
               </div>
@@ -3259,7 +3287,7 @@ function SummaryPanel({ pantryOnly,toeKit,manualParts, setRoomName, room, corner
           {pricing.extraPartsPrice > 0 && <p className="text-xs font-bold text-emerald-700">Kits {money(pricing.basePrice)} + parts {money(pricing.extraPartsPrice)}</p>}
           <div className="mt-3 grid gap-2">
             {wallProductMatches.map((summary) => (
-              <a key={summary.wall} href={summary.match.productUrl} className="rounded bg-brand-orange px-3 py-2 text-sm font-bold text-white hover:bg-orange-700">
+              <a key={summary.wall} href={summary.match.productUrl} target="_blank" rel="noopener noreferrer" className="rounded bg-brand-orange px-3 py-2 text-sm font-bold text-white hover:bg-orange-700">
                 {wallLabels[summary.wall]}: {summary.match.title} {summary.match.price > 0 ? `- ${money(summary.match.price)}` : ''}
               </a>
             ))}
@@ -3279,6 +3307,7 @@ function SummaryPanel({ pantryOnly,toeKit,manualParts, setRoomName, room, corner
         </div>
       )}
 
+      {priceUnlocked && !shouldShowProductLinks && <AvailableProducts kits={wallProductMatches.map(s=>s.match)} parts={extraParts} />}
       {priceUnlocked && !shouldShowProductLinks && (
         <div className="mt-3 rounded border border-stone-200 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3349,6 +3378,7 @@ function newWalkPantry(width) {
 
 function WalkInPlanner() {
   const requestedPlan = useMemo(() => getRequestedWalkInPlan(), []);
+  const initializedWalls = useRef(new Set(requestedPlan ? planWalls.filter(w=>!w.endsWith("Return") || requestedPlan.runs?.[w]?.length) : []));
   const requestedEstimatePage = useMemo(shouldShowEstimatePage, []);
   const initialHeight = !requestedPlan && new URLSearchParams(window.location.search).get('pantry') === '1' ? 72 : 96;
   const defaultRoom = {
@@ -3616,12 +3646,14 @@ function WalkInPlanner() {
         roomEvaluation={roomEvaluation}
         onContinue={() => {
           trackPlannerEvent('reach_configration');
+          const pantryWalls = planWalls.filter(w => getWallHeight(room,w)===72 && (!w.endsWith('Return') || enabledWalls[w]));
+          const fresh = pantryWalls.filter(w => !initializedWalls.current.has(w));
+          fresh.forEach(w => initializedWalls.current.add(w));
           setRuns(current=>{
             const next={...current};
             const usable=getUsableLengths(room,corners);
-            for(const wall of planWalls){
-              if(getWallHeight(room,wall)!==72 || (wall.endsWith('Return') && !enabledWalls[wall])) continue;
-              if(!current[wall].length) next[wall]=fitPantry(usable[wall]).map(newWalkPantry);
+            for(const wall of pantryWalls){
+              if(fresh.includes(wall) && !current[wall].length) next[wall]=fitPantry(usable[wall]).map(newWalkPantry);
               else next[wall]=current[wall].map(m=>m.code==='PN'||m.pantry?m:{...m,pantry:emptyPantry()});
             }
             return next;

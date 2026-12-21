@@ -292,3 +292,12 @@ html[data-embedded-planner="true"] .h-screen {
 .pantry-viewport:has(.pantry-front) {max-width: 100%}
 .pantry-bay:focus-visible {outline:3px solid #222}
 @media(max-width:480px){.pantry-bay{font-size:11px}}
+
+@media print {
+  .print-flow :is(button, input, select, textarea) { display: none !important; }
+  .print-flow :is(h1,h2,h3,thead) { break-after: avoid-page; }
+  .print-flow tr { break-inside: avoid-page; }
+  .print-flow .print-wall-views { break-before: page; }
+  .print-flow .print-wall-views > div:first-child { break-after: avoid-page; }
+  .print-flow .print-estimate-content > section:has(table) { break-inside: avoid-page; }
+}

@@ -139,7 +139,7 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
       </div>
     </div>
     <WallSpace width={Number(wallWidth)} space={Math.max(0,space)} used={used(modules)} ceiling={ceiling} depth={depth} opening={opening} />
-    <div className="pantry-viewport" ref={viewport}>
+    <div className="pantry-viewport" style={{width:Math.max(1,space,used(modules))*4.8+8,marginInline:"auto"}} ref={viewport}>
       {m ? <div className="pantry-front" style={{
         '--run':Math.max(used(modules),1), '--space':Math.max(space,used(modules),1),
         '--minimum':Math.ceil(used(modules)*2.9)+'px',
@@ -187,8 +187,11 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
         </div>
       </div>
       {row('Adjustable shelf',0)}
-      {(canDraw || current.drawers.length>0) && <>{row('Slim drawer',6)}{row('Deep drawer',10)}</>}
-      {!canDraw && <p className="text-xs">Drawers require a 24″ or 30″ tower with a clear opening.</p>}
+      {(m.width>=24 || current.drawers.length>0) && <>{row('Slim drawer',6)}{row('Deep drawer',10)}</>}
+      {!canDraw && <div role="status" className="my-2 rounded bg-amber-50 p-2 text-sm">
+        {m.width<24 ? 'This tower is shelves only. Choose 24″ or 30″ for drawers.' : 'The door blocks this tower. Move it fully inside the opening and clear of sliding doors to add drawers.'}
+        {modules.map((t,k)=>t.width>=24 && allowed(modules,k) && <button key={t.id} type="button" className="block min-h-11 font-bold underline" onClick={()=>{select(t.id);warn('')}}>Add drawers in Tower {k+1}</button>)}
+      </div>}
       {canDraw && <div aria-live="polite" className="text-xs font-bold">
         {layout?.bottomFixed && <p>The fixed shelf moved below the drawer stack.</p>}
         {!fitsDrawer(10) && <p>{fitsDrawer(6)?'Only a slim drawer fits now.':'No more drawers fit with this layout.'}</p>}
@@ -202,4 +205,17 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
     {warning && <p role="alert" className="text-red-700">{warning}</p>}
     </div>
   </div>
+}
+
+export function AvailableProducts({kits,parts}) {
+  const links = new Map();
+  for (const item of [...kits,...parts]) {
+    if (/^https:\/\/(?:www\.)?closetswarehouse\.com\/products\/[\w-]+\/?$/i.test(item?.productUrl)) links.set(item.productUrl,item);
+  }
+  if (!links.size) return null;
+  return <section className="print-hide rounded bg-white p-3">
+    <h3 className="font-bold">Available products</h3>
+    <p className="text-sm">Individual items only. Some parts of your plan may be unavailable online.</p>
+    {[...links].map(([url,item])=><a key={url} href={url} target="_blank" rel="noopener noreferrer" className="inline-block min-h-11 p-2 font-bold underline">{item.sku || item.name || url.split('/').pop()}</a>)}
+  </section>;
 }
