@@ -1,4 +1,4 @@
-import { PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
 import { fitPantry, emptyPantry, pantryLayout } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { walkInEstimate, wallPricesFromSummaries } from './wallPrices.js';
@@ -1336,7 +1336,7 @@ function TowerConfigIcon({ code, compact = false }) {
   );
 }
 
-function WallRunEditor({ onPantry, wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, grayBefore = 0, grayAfter = 0, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
+function WallRunEditor({ selectedBay,selectBay,onPantry, wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, grayBefore = 0, grayAfter = 0, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
   const moveLabels =
     wall === 'back'
       ? { previous: '<', next: '>', previousTitle: 'Move left', nextTitle: 'Move right' }
@@ -1384,7 +1384,9 @@ function WallRunEditor({ onPantry, wall, alignment, onAlign, wallHeight, usableL
         </div>
       )}
 
-      {wallHeight===72 ? <PantryEditor modules={modules} space={availableLength} create={newWalkPantry} onChange={onPantry} /> : <>
+      {wallHeight===72 ? <PantryEditor modules={wall==='left'||wall==='leftReturn'?[...modules].reverse():modules}
+        space={availableLength} alignment={alignment} selected={selectedBay} select={selectBay}
+        create={newWalkPantry} onChange={next=>onPantry(wall==='left'||wall==='leftReturn'?[...next].reverse():next)} /> : <>
       <div className={wallHeight === 72 ? 'mb-3 rounded border border-orange-200 bg-orange-50 p-2' : 'mb-3 grid grid-cols-4 gap-2 rounded border border-orange-200 bg-orange-50 p-2 sm:grid-cols-7'}>
         {(wallHeight === 72 ? [pantryConfig] : moduleConfigs).map((config) => (
           <button
@@ -1839,7 +1841,15 @@ function WalkInFrontViews({ room, runs, wallPrices }) {
   );
 }
 
-function TopDownPlan({ room, runs, corners, evaluation }) {
+function TopDownPlan({ room, runs, corners, evaluation, onPickBay }) {
+  const bayAction = (wall,module,index) => {
+    if (!onPickBay || getWallHeight(room,wall)!==72) return {};
+    const reversed=wall==='left'||wall==='leftReturn';
+    const number=reversed ? runs[wall].length-index : index+1;
+    const open=()=>onPickBay(wall,module.id);
+    return {role:'button',tabIndex:0,className:'cursor-pointer','aria-label':'Edit '+wallLabels[wall]+' tower '+number,
+      onClick:open,onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}}};
+  };
   const hasConfiguredTowers = Object.values(runs).some((wallRuns) => wallRuns.length > 0);
   const backWidth = Math.max(1, numberValue(room.backWidth));
   const leftDepth = Math.max(1, numberValue(room.leftDepth));
@@ -1918,7 +1928,7 @@ function TopDownPlan({ room, runs, corners, evaluation }) {
         {run.right > 0 && <rect x={toX(backWidth - closetDepth)} y={toY(rightStart)} width={closetDepth * scale} height={run.right * scale} className="fill-stone-300 stroke-stone-700" />}
 
         {backSegments.map(({ module, start, length, center }, index) => (
-          <g key={`back-segment-${module.id}`}>
+          <g key={`back-segment-${module.id}`} {...bayAction("back",module,index)}>
             <rect x={toX(start)} y={toY(1.6)} width={length * scale} height={(closetDepth - 3.2) * scale} className={index % 2 ? 'fill-orange-200/75 stroke-orange-800' : 'fill-orange-100/75 stroke-orange-800'} />
             <text x={toX(center)} y={toY(closetDepth / 2) + 4} textAnchor="middle" className="fill-stone-900 text-[13px] font-bold">
               {formatInches(module.width)}
@@ -1926,7 +1936,7 @@ function TopDownPlan({ room, runs, corners, evaluation }) {
           </g>
         ))}
         {leftSegments.map(({ module, start, length, center }, index) => (
-          <g key={`left-segment-${module.id}`}>
+          <g key={`left-segment-${module.id}`} {...bayAction("left",module,index)}>
             <rect x={toX(1.6)} y={toY(start)} width={(closetDepth - 3.2) * scale} height={length * scale} className={index % 2 ? 'fill-stone-200 stroke-stone-700' : 'fill-white stroke-stone-700'} />
             <text x={toX(closetDepth / 2)} y={toY(center) + 4} textAnchor="middle" className="fill-stone-900 text-[12px] font-bold" transform={`rotate(-90 ${toX(closetDepth / 2)} ${toY(center)})`}>
               {formatInches(module.width)}
@@ -1934,7 +1944,7 @@ function TopDownPlan({ room, runs, corners, evaluation }) {
           </g>
         ))}
         {rightSegments.map(({ module, start, length, center }, index) => (
-          <g key={`right-segment-${module.id}`}>
+          <g key={`right-segment-${module.id}`} {...bayAction("right",module,index)}>
             <rect x={toX(backWidth - closetDepth + 1.6)} y={toY(start)} width={(closetDepth - 3.2) * scale} height={length * scale} className={index % 2 ? 'fill-stone-200 stroke-stone-700' : 'fill-white stroke-stone-700'} />
             <text x={toX(backWidth - closetDepth / 2)} y={toY(center) + 4} textAnchor="middle" className="fill-stone-900 text-[12px] font-bold" transform={`rotate(90 ${toX(backWidth - closetDepth / 2)} ${toY(center)})`}>
               {formatInches(module.width)}
@@ -1942,13 +1952,13 @@ function TopDownPlan({ room, runs, corners, evaluation }) {
           </g>
         ))}
         {leftReturnSegments.map(({ module, start, length, center }, index) => (
-          <g key={`left-return-segment-${module.id}`}>
+          <g key={`left-return-segment-${module.id}`} {...bayAction("leftReturn",module,index)}>
             <rect x={toX(start)} y={toY(leftDepth - closetDepth)} width={length * scale} height={closetDepth * scale} className={index % 2 ? 'fill-orange-200 stroke-orange-800' : 'fill-orange-100 stroke-orange-800'} />
             <text x={toX(center)} y={toY(leftDepth - closetDepth / 2) + 4} textAnchor="middle" className="fill-stone-900 text-[11px] font-bold">{formatInches(module.width)}</text>
           </g>
         ))}
         {rightReturnSegments.map(({ module, start, length, center }, index) => (
-          <g key={`right-return-segment-${module.id}`}>
+          <g key={`right-return-segment-${module.id}`} {...bayAction("rightReturn",module,index)}>
             <rect x={toX(backWidth - start - length)} y={toY(rightDepth - closetDepth)} width={length * scale} height={closetDepth * scale} className={index % 2 ? 'fill-orange-200 stroke-orange-800' : 'fill-orange-100 stroke-orange-800'} />
             <text x={toX(backWidth - center)} y={toY(rightDepth - closetDepth / 2) + 4} textAnchor="middle" className="fill-stone-900 text-[11px] font-bold">{formatInches(module.width)}</text>
           </g>
@@ -3356,6 +3366,8 @@ function WalkInPlanner() {
   const [room, setRoom] = useState({ ...defaultRoom, ...(requestedPlan?.room || {}) });
   const setRoomName = (roomName) => setRoom((current) => ({ ...current, roomName }));
   const [corners, setCorners] = useState({ backLeft: 'back', backRight: 'back', entranceLeft: 'left', entranceRight: 'right', ...(requestedPlan?.corners || {}) });
+  const [focusedWall,setFocusedWall] = useState('back');
+  const [pantryBays,setPantryBays] = useState({});
   const [viewMode, setViewMode] = useState('plan');
   const [roomCaptured, setRoomCaptured] = useState(Boolean(requestedPlan));
   const [rawRuns, setRuns] = useState({
@@ -3554,6 +3566,44 @@ function WalkInPlanner() {
     });
   };
 
+  const editRoom = () => {
+    setRoomCaptured(false);
+    window.requestAnimationFrame(() => window.scrollTo({top:0,behavior:'smooth'}));
+  };
+  const visibleWalls = planWalls.filter(wall=>!wall.endsWith('Return') || enabledWalls[wall]);
+  const pantryWalls = visibleWalls.filter(wall=>getWallHeight(room,wall)===72);
+  const hasPantry = pantryWalls.length>0;
+  const currentWall = pantryWalls.includes(focusedWall) ? focusedWall : pantryWalls[0];
+  const returnOptions = (
+            <div className="mb-3 rounded border border-orange-200 bg-orange-50 p-3">
+              <div className="text-xs font-bold uppercase text-stone-600">Return Wall Closets</div>
+              <p className="mt-1 text-xs font-semibold text-stone-600">Enable a return run here at any time, then choose whether the side or return wins the entrance corner.</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => toggleReturnWall('leftReturn')}
+                  aria-pressed={enabledWalls.leftReturn}
+                  className={`rounded border px-3 py-2 text-sm font-bold ${enabledWalls.leftReturn ? 'border-brand-orange bg-white text-brand-orange' : 'border-stone-300 bg-white text-stone-700'}`}
+                >
+                  {enabledWalls.leftReturn ? 'Remove left return wall closet' : 'Add left return wall closet'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleReturnWall('rightReturn')}
+                  aria-pressed={enabledWalls.rightReturn}
+                  className={`rounded border px-3 py-2 text-sm font-bold ${enabledWalls.rightReturn ? 'border-brand-orange bg-white text-brand-orange' : 'border-stone-300 bg-white text-stone-700'}`}
+                >
+                  {enabledWalls.rightReturn ? 'Remove right return wall closet' : 'Add right return wall closet'}
+                </button>
+              </div>
+              {(enabledWalls.leftReturn || enabledWalls.rightReturn) && (
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {enabledWalls.leftReturn && <ReturnCornerToggle side="left" value={corners.entranceLeft} onChange={(value) => setCorners((current) => ({ ...current, entranceLeft: value }))} />}
+                  {enabledWalls.rightReturn && <ReturnCornerToggle side="right" value={corners.entranceRight} onChange={(value) => setCorners((current) => ({ ...current, entranceRight: value }))} />}
+                </div>
+              )}
+            </div>
+  );
   if (!roomCaptured) {
     return (
       <RoomCaptureStep
@@ -3600,14 +3650,13 @@ function WalkInPlanner() {
       <section className="app-workspace mx-auto grid w-full max-w-7xl min-w-0 gap-0">
         <section className="min-w-0 bg-white p-3 sm:p-4">
           <div className="mb-3">
-            <RoomSummaryBar room={room} corners={corners} onEdit={() => {
-              setRoomCaptured(false);
-              window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-            }} />
+            <RoomDisclosure active={hasPantry} summary={formatInches(room.backWidth)+' back · '+formatInches(room.openingWidth)+' opening'} onEdit={editRoom}>
+              <RoomSummaryBar room={room} corners={corners} onEdit={editRoom} />
+            </RoomDisclosure>
           </div>
-          <div className="mb-3 flex items-center justify-end gap-2">
+          <div className="mb-3 flex flex-wrap items-center justify-center gap-1">
             {[
-              ['plan', 'Plan view'],
+              ...(hasPantry ? [['plan','Front view'],['floor','Floor plan']] : [['plan','Plan view']]),
               ['3d', 'View in 3D'],
             ].map(([mode, label]) => (
               <button
@@ -3615,7 +3664,7 @@ function WalkInPlanner() {
                 type="button"
                 onClick={() => setViewMode(mode)}
                 aria-pressed={viewMode === mode}
-                className={`rounded border px-3 py-2 text-sm font-bold ${
+                className={`min-h-11 rounded border px-2 py-2 text-xs font-bold sm:text-sm ${
                   viewMode === mode ? 'border-brand-orange bg-orange-50 text-brand-orange' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
                 }`}
               >
@@ -3623,47 +3672,31 @@ function WalkInPlanner() {
               </button>
             ))}
           </div>
-          {viewMode === 'plan' ? (
-            <TopDownPlan room={room} runs={runs} corners={corners} evaluation={evaluation} />
+          {hasPantry && viewMode==='plan' ? null : viewMode!=='3d' ? (
+            <>
+              {hasPantry && <p className="mb-2 text-sm">Tap a pantry tower to edit its wall.</p>}
+              <TopDownPlan room={room} runs={runs} corners={corners} evaluation={evaluation}
+                onPickBay={hasPantry ? (wall,id)=>{
+                  setFocusedWall(wall);
+                  setPantryBays(prev=>({...prev,[wall]:id}));
+                  setViewMode('plan');
+                } : undefined} />
+            </>
           ) : (
             <WalkIn3DPreview room={room} runs={runs} corners={corners} evaluation={evaluation} />
           )}
-          <section className="mt-4 min-w-0 rounded border border-stone-200 bg-stone-50 p-3 pr-4 sm:p-3">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="text-base font-bold text-stone-950">Wall Configurations</h2>
-            </div>
-            <div className="mb-3 rounded border border-orange-200 bg-orange-50 p-3">
-              <div className="text-xs font-bold uppercase text-stone-600">Return Wall Closets</div>
-              <p className="mt-1 text-xs font-semibold text-stone-600">Enable a return run here at any time, then choose whether the side or return wins the entrance corner.</p>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => toggleReturnWall('leftReturn')}
-                  aria-pressed={enabledWalls.leftReturn}
-                  className={`rounded border px-3 py-2 text-sm font-bold ${enabledWalls.leftReturn ? 'border-brand-orange bg-white text-brand-orange' : 'border-stone-300 bg-white text-stone-700'}`}
-                >
-                  {enabledWalls.leftReturn ? 'Remove left return wall closet' : 'Add left return wall closet'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleReturnWall('rightReturn')}
-                  aria-pressed={enabledWalls.rightReturn}
-                  className={`rounded border px-3 py-2 text-sm font-bold ${enabledWalls.rightReturn ? 'border-brand-orange bg-white text-brand-orange' : 'border-stone-300 bg-white text-stone-700'}`}
-                >
-                  {enabledWalls.rightReturn ? 'Remove right return wall closet' : 'Add right return wall closet'}
-                </button>
-              </div>
-              {(enabledWalls.leftReturn || enabledWalls.rightReturn) && (
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {enabledWalls.leftReturn && <ReturnCornerToggle side="left" value={corners.entranceLeft} onChange={(value) => setCorners((current) => ({ ...current, entranceLeft: value }))} />}
-                  {enabledWalls.rightReturn && <ReturnCornerToggle side="right" value={corners.entranceRight} onChange={(value) => setCorners((current) => ({ ...current, entranceRight: value }))} />}
-                </div>
-              )}
-            </div>
+          <section className="mt-2 min-w-0">
+            {hasPantry && viewMode==='plan' && <div className="mb-2 flex flex-wrap justify-center gap-1" role="group" aria-label="Pantry wall">
+              {pantryWalls.map(wall=><button key={wall} type="button" aria-pressed={wall===currentWall}
+                onClick={()=>setFocusedWall(wall)} className={'min-h-11 rounded border px-3 text-xs font-bold '+(currentWall===wall?'bg-stone-900 text-white':'border-stone-300')}>{wallLabels[wall]}</button>)}
+            </div>}
+            {!hasPantry && <h2 className="mb-3 text-base font-bold text-stone-950">Wall Configurations</h2>}
+            {hasPantry ? null : returnOptions}
             <div className="grid gap-3">
-              {planWalls.filter(wall=>!wall.endsWith("Return") || enabledWalls[wall]).map((wall) => (
+              {visibleWalls.map((wall) => (
+                <div key={wall} className="min-w-0" hidden={pantryWalls.includes(wall) && (viewMode!=='plan'||currentWall!==wall)}>
                 <WallRunEditor
-                  key={wall}
+                  selectedBay={pantryBays[wall]} selectBay={id=>setPantryBays(prev=>({...prev,[wall]:id}))}
                   wall={wall}
                   onPantry={next=>setRuns(current=>({...current,[wall]:next}))}
                   wallHeight={getWallHeight(room, wall)}
@@ -3695,8 +3728,10 @@ function WalkInPlanner() {
                   productCatalog={productCatalog}
                   isCatalogReady={catalogReady}
                 />
+                </div>
               ))}
             </div>
+            {hasPantry && <details className="my-3"><summary className="cursor-pointer py-3 text-sm font-bold">Return wall options</summary>{returnOptions}</details>}
           </section>
         </section>
         <aside className="min-w-0 border-t border-stone-200 bg-stone-50 p-3">

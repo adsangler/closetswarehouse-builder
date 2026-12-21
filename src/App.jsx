@@ -1,4 +1,4 @@
-import { PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
 import { fitPantry, emptyPantry } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { getReachInStart } from './wallAlignment.js';
@@ -1882,7 +1882,7 @@ function PlannerWall({ modules, height, wallWidth, onDropModule, onRemove, onMov
   );
 }
 
-export function ReachInPlanView({ modules, alignment, wallWidth, roomDepth, openingWidth, openingLeft, openingRight, doorType, height, drawerWarnings = [] }) {
+export function ReachInPlanView({ modules, alignment, wallWidth, roomDepth, openingWidth, openingLeft, openingRight, doorType, height, onPickBay, drawerWarnings = [] }) {
   const backWidth = Math.max(1, Number(wallWidth) || 0);
   const reachDepth = Math.max(depth, Number(roomDepth) || depth);
   const doorWidth = Math.max(0, Number(openingWidth) || 0);
@@ -1964,7 +1964,11 @@ export function ReachInPlanView({ modules, alignment, wallWidth, roomDepth, open
         )}
 
         {segments.map(({ module, start, length, center }, index) => (
-          <g key={`reach-plan-${module.id}`}>
+          <g key={'reach-plan-'+module.id} {...(onPickBay && {
+            role:'button',tabIndex:0, className:'cursor-pointer', 'aria-label':'Edit tower '+(index+1),
+            onClick:()=>onPickBay(module.id),
+            onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPickBay(module.id)}}
+          })}>
             <rect
               x={toX(start)}
               y={toY(1.4)}
@@ -1973,7 +1977,7 @@ export function ReachInPlanView({ modules, alignment, wallWidth, roomDepth, open
               className={index % 2 ? 'fill-orange-200/75 stroke-orange-800' : 'fill-orange-100/75 stroke-orange-800'}
             />
             <text x={toX(center)} y={toY(depth / 2) + 3} textAnchor="middle" className="fill-stone-900 text-[10px] font-bold">
-              {module.code} {module.width}"
+              {onPickBay ? index+1+" ·" : module.code} {module.width}"
             </text>
           </g>
         ))}
@@ -3747,6 +3751,7 @@ export default function App({ internalRenderer = false }) {
   const [reachInOpeningRight, setReachInOpeningRight] = useState(requestedPlanDetails.openingRight ?? initialOpeningReturn);
   const [alignment, setAlignment] = useState(['left', 'right'].includes(requestedPlanDetails.alignment) ? requestedPlanDetails.alignment : 'center');
   const [reachInDoorType, setReachInDoorType] = useState(requestedPlanDetails.doorType || 'regular');
+  const [pantryBay,setPantryBay] = useState(null);
   const [plannerPreviewMode, setPlannerPreviewMode] = useState('plan');
   const [plannerModules, setPlannerModules] = useState(() => requestedPlanModules || []);
   const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedReachInPlan?.extraParts) ? requestedReachInPlan.extraParts.filter(item=>!item.pantryAuto) : []);
@@ -4345,13 +4350,13 @@ export default function App({ internalRenderer = false }) {
               >
                 <div className="grid min-w-0 gap-2 border-b border-stone-200 bg-stone-100 p-2">
                   {!internalRenderer && (
+                    <RoomDisclosure active={customizePantry} summary={formatInches(plannerPlanDetails.wallWidth)+' wall · '+formatInches(plannerPlanDetails.openingWidth)+' opening'} onEdit={editReachInRoom}>
                     <ReachInSpaceSummary planDetails={plannerPlanDetails} onEdit={editReachInRoom}>
                       <ReachInClosetDetailsSummary planDetails={plannerPlanDetails} moduleCount={plannerModules.length} embedded />
                     </ReachInSpaceSummary>
+                    </RoomDisclosure>
                   )}
-                  {customizePantry ? <PantryEditor modules={plannerModules} space={Number(wallWidth)-2}
-                    left={Number(reachInOpeningLeft)} right={Number(reachInOpeningRight)} allowed={pantryDrawerAllowed}
-                    create={newPantry} onChange={setPlannerModules} /> : (
+                  {!customizePantry && (
                   <section className="min-w-0 rounded border border-stone-200 bg-white p-2">
                     <h2 className="text-sm font-bold text-stone-950">Configure your closet</h2>
                     <p className="mb-1 mt-0.5 text-xs text-stone-500">Click or drag a configuration.</p>
@@ -4389,25 +4394,34 @@ export default function App({ internalRenderer = false }) {
                   ) : null}
                 </div>
                 <section className="relative min-w-0 bg-white">
-                  <div className="sticky top-2 z-20 ml-auto mr-3 mt-3 flex w-fit rounded border border-stone-300 bg-white p-0.5 text-xs font-bold shadow-sm">
+                  <div className={(customizePantry?'mx-auto mt-2':'sticky top-2 z-20 ml-auto mr-3 mt-3')+' flex w-fit rounded border border-stone-300 bg-white p-0.5 text-xs font-bold shadow-sm'}>
                     {[
-                      ['plan', 'Plan'],
+                      ...(customizePantry ? [['plan','Front view'],['floor','Floor plan']] : [['plan','Plan']]),
                       ['3d', '3D'],
                     ].map(([mode, label]) => (
                       <button
                         key={mode}
                         type="button"
-                        onClick={() => setPlannerPreviewMode(mode)}
-                        className={`rounded px-3 py-1.5 transition ${plannerPreviewMode === mode ? 'bg-brand-orange text-white' : 'text-stone-600 hover:bg-stone-100'}`}
+                        aria-pressed={plannerPreviewMode===mode} onClick={() => setPlannerPreviewMode(mode)}
+                        className={`${customizePantry?'min-h-11':''} rounded px-3 py-1.5 transition ${plannerPreviewMode === mode ? 'bg-brand-orange text-white' : 'text-stone-600 hover:bg-stone-100'}`}
                       >
                         {label}
                       </button>
                     ))}
                   </div>
-                  {plannerPreviewMode === 'plan' ? (
+                  {customizePantry && <div hidden={plannerPreviewMode!=='plan'} className="px-2">
+                    {plannerPlanDetails.drawerWarnings.map((message,k)=><p key={k} role="alert" className="text-sm text-red-700">{message}</p>)}
+                    {plannerPlanDetails.requiredWidth>Number(wallWidth) && <p role="alert" className="text-sm text-red-700">Towers exceed wall space. Auto-fit or remove a tower.</p>}
+                    <PantryEditor modules={plannerModules} space={Number(wallWidth)-2} alignment={alignment}
+                      selected={pantryBay} select={setPantryBay}
+                      left={Number(reachInOpeningLeft)} right={Number(reachInOpeningRight)} allowed={pantryDrawerAllowed}
+                      create={newPantry} onChange={setPlannerModules} />
+                  </div>}
+                  {customizePantry && plannerPreviewMode==='plan' ? null : plannerPreviewMode !== '3d' ? (
                     <div className="min-w-0 bg-stone-50 p-2 pt-3 sm:p-4">
                       <ReachInPlanView
                         modules={plannerModules}
+                        onPickBay={customizePantry ? id=>{setPantryBay(id);setPlannerPreviewMode('plan')} : undefined}
                         alignment={plannerPlanDetails.alignment}
                         wallWidth={plannerPlanDetails.wallWidth}
                         roomDepth={plannerPlanDetails.roomDepth}

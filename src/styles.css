@@ -255,3 +255,40 @@ html[data-embedded-planner="true"] .h-screen {
   width: 100%;
   height: 100vh;
 }
+
+/* One scale for elevation, selection and drawer positions. */
+.pantry-viewport {
+  container-type: inline-size;
+  overflow-x: auto;
+  margin: 8px 0;
+  padding: 36px 4px 32px;
+  border-radius: 8px;
+  background: linear-gradient(#f5f4f1, #e8e5df calc(100% - 32px), #d8d3cb calc(100% - 32px), #f4f2ee);
+}
+.pantry-front {
+  --unit: clamp(2.9px, calc(100cqw / var(--space)), 4.8px);
+  display: flex;
+  width: calc(var(--unit) * var(--run));
+  min-width: var(--minimum);
+  height: calc(72 * var(--unit));
+  box-shadow: 4px 5px 12px #33221125;
+}
+.pantry-bay {
+  position: relative;
+  display: block;
+  min-width: 0;
+  border-left: calc(.75 * var(--unit)) solid white;
+  font-size: 12px;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.pantry-bay:last-child {border-right: calc(.75 * var(--unit)) solid white}
+.pantry-case {position: absolute; inset: 0; background: linear-gradient(90deg,#d7d3cb,#eeece7 14%,#eeece7 86%,#d7d3cb);box-shadow:inset 0 10px 14px #30251020}
+.pantry-board {height:calc(.75 * var(--unit));box-shadow:0 1px 1px #44332233,0 4px 6px #44332222}
+.pantry-number,.pantry-width {position:absolute;left:0;width:100%;white-space:nowrap}
+.pantry-number {top:-28px}
+.pantry-width {bottom:-26px}
+.pantry-bay[aria-pressed=true] {outline:2px solid #d75016;outline-offset:1px;color:#ab390a;z-index:1}
+.pantry-viewport:has(.pantry-front) {max-width: 100%}
+.pantry-bay:focus-visible {outline:3px solid #222}
+@media(max-width:480px){.pantry-bay{font-size:11px}}

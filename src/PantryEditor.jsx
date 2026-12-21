@@ -17,13 +17,33 @@ export function usePantryParts(modules, manual) {
   },[modules,records,manual]);
 }
 
-export function PantryEditor({modules,space,onChange,create,allowed=()=>true,left=0,right=0}) {
-  const [selected,select] = useState(null);
+export function RoomDisclosure({active, summary, onEdit, children}) {
+  const [expanded,setExpanded] = useState(false);
+  if (!active) return children;
+  return <div className="rounded border border-stone-200 bg-white">
+    <div className="flex items-center justify-between gap-1 px-2 text-xs font-bold">
+      <button type="button" className="min-h-11 text-left" aria-expanded={expanded}
+        onClick={()=>setExpanded(!expanded)}>{expanded?'▾ Hide measurements':'▸ '+summary}</button>
+      <button type="button" className="min-h-11 shrink-0 px-1 text-orange-800" onClick={onEdit}>Edit room</button>
+    </div>
+    {expanded && children}
+  </div>;
+}
+
+export function PantryEditor({modules,space,alignment="center",selected,select,onChange,create,allowed=()=>true,left=0,right=0}) {
+  const viewport = React.useRef(null);
   const [previous,setPrevious] = useState(null);
   const [warning,warn] = useState('');
   let i = modules.findIndex(m=>m.id===selected);
   if(i<0)i=Math.max(0,modules.findIndex((m,k)=>m.width>=24 && allowed(modules,k)));
   const m=modules[i];
+  useEffect(()=>{
+    const track=viewport.current;
+    const bay=track?.querySelector('[aria-pressed="true"]');
+    if (!bay) return;
+    const box=bay.getBoundingClientRect(), frame=track.getBoundingClientRect();
+    if (box.left<frame.left || box.right>frame.right) track.scrollLeft+=box.left-frame.left+(box.width-frame.width)/2;
+  },[i,modules.length,selected]);
   const current = m && (m.pantry || {shelves:2,drawers:[]});
   const used = list => list.length ? list.reduce((s,t)=>s+Number(t.width)+.75,.75) : 0;
   const button='min-h-11 min-w-11 rounded border border-stone-300 px-2 py-2 font-bold disabled:opacity-30';
@@ -51,7 +71,7 @@ export function PantryEditor({modules,space,onChange,create,allowed=()=>true,lef
   }
   const canDraw=m && m.width>=24 && allowed(modules,i);
   const remaining=current && 35.625-current.drawers.reduce((s,h)=>s+h,0);
-  return <div className="rounded border border-stone-200 bg-white p-3 text-sm" data-pantry-editor="">
+  return <div className="min-w-0 bg-white p-1 text-sm sm:p-3" data-pantry-editor="">
     <div className="flex flex-wrap items-center justify-between gap-1">
       <strong>72″ pantry · {used(modules)}″ wide</strong>
       <div className="flex gap-2">
@@ -59,18 +79,25 @@ export function PantryEditor({modules,space,onChange,create,allowed=()=>true,lef
         <button type="button" className={button} onClick={()=>commit(fitPantry(space,left,right).map(create),null)}>Auto-fit</button>
       </div>
     </div>
-    <div className="my-3 flex items-end overflow-x-auto bg-stone-100 px-2 py-3">
+    <div className="pantry-viewport" ref={viewport}>
+      {m ? <div className="pantry-front" style={{
+        '--run':Math.max(used(modules),1), '--space':Math.max(space,used(modules),1),
+        '--minimum':Math.ceil(used(modules)*2.9)+'px',
+        marginLeft:alignment==='left'?0:'auto', marginRight:alignment==='right'?0:'auto'
+      }}>
       {modules.map((t,k)=>{
         const layout=pantryLayout(t.pantry || {shelves:2,drawers:[]},t.width);
-        return <button key={t.id} type="button" aria-pressed={k===i} onClick={()=>{select(t.id);warn('')}} style={{flex:t.width}} className={'min-w-16 border-2 p-1 text-xs font-bold '+(k===i?'border-orange-600 text-orange-800':'border-transparent')}>
-          Tower {k+1}
-          <span className="relative mx-auto my-1 block h-40 border-x-4 border-white bg-stone-200 shadow-inner" style={{maxWidth:t.width*2.5}}>
-          {layout?.shelves.map(s=><span key={s.y} className={'absolute left-0 w-full shadow '+(s.fixed?'h-1 bg-white':'h-0.5 bg-stone-500')} style={{bottom:s.y/72*100+'%'}}/>)}
+        return <button key={t.id} type="button" aria-label={'Tower '+(k+1)+', '+t.width+' inches'} aria-pressed={k===i} onClick={()=>{select(t.id);warn('')}} style={{flex:t.width}} className="pantry-bay">
+          <span className="pantry-number">Tower {k+1}</span>
+          <span className="pantry-case">
+          {layout?.shelves.map(s=><span key={s.y} className={'absolute left-0 w-full shadow pantry-board '+(s.fixed?'h-1 bg-white':'h-0.5 bg-stone-500')} style={{bottom:s.y/72*100+'%'}}/>)}
           {layout?.drawers.map(d=><span key={d.centerY} className="absolute left-0 flex w-full items-center justify-center border border-stone-300 bg-white" style={{height:d.height/72*100+'%',bottom:(d.centerY-d.height/2)/72*100+'%'}}><span className="h-0.5 w-4 bg-stone-600"/></span>)}
-          </span>{t.width}″
+          </span><span className="pantry-width">{t.width}″</span>
         </button>
       })}
+      </div> : <p className="p-4 text-center">Add a tower or use Auto-fit to get started.</p>}
     </div>
+    <div className="mx-auto max-w-xl">
     {m && <>
       <div className="flex flex-wrap items-center justify-between gap-1">
         <strong>Tower {i+1} · {m.width}″</strong>
@@ -93,5 +120,6 @@ export function PantryEditor({modules,space,onChange,create,allowed=()=>true,lef
       {[18,21,24,30].map(w=><button key={w} type="button" className={button} disabled={used(modules)+w+(modules.length ? .75 : 1.5)>space} onClick={()=>{const t=create(w);commit([...modules,t],t.id)}}>{w}″</button>)}
     </details>
     {warning && <p role="alert" className="text-red-700">{warning}</p>}
+    </div>
   </div>
 }
