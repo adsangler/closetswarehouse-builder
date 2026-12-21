@@ -1411,24 +1411,81 @@ function ReachInDoorOverlay({ room, x, y, scale, height }) {
   </g>;
 }
 
-function RegularReachInFront({drawing, room}) {
+function ReachInWidthStatus({room}) {
+  const over = room.remainingWidth < 0;
+  const inches = n => formatInches(n).replace('"','″');
+  return <div data-run-width="" role={over ? 'alert' : 'status'}
+    className={'rounded border p-3 text-sm '+(over ? 'border-red-400 bg-red-50 text-red-900' : 'border-stone-200 bg-white text-stone-800')}>
+    <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+      <span>{over ? 'Too wide by '+inches(-room.remainingWidth) : room.remainingWidth===0 ? 'Exact fit' : inches(room.remainingWidth)+' available'}</span>
+      <span>{inches(room.requiredWidth)} needed · {inches(room.wallWidth)} wall</span>
+    </div>
+    <div className="my-2 h-2 overflow-hidden rounded bg-stone-200" aria-hidden="true">
+      <div className={over ? 'h-full bg-red-600' : 'h-full bg-teal-700'} style={{width:Math.min(100,100*room.requiredWidth/Math.max(1,room.wallWidth))+'%'}} />
+    </div>
+    <p className="text-xs">{inches(room.assembledWidth)} assembled + 2″ installation clearance</p>
+    {over && <p className="mt-1 font-semibold">Choose a narrower tower or remove one to fit this wall.</p>}
+  </div>;
+}
+
+function RegularReachInFront({drawing, room, modules, selected, select, onWidth, onType, onRemove, onMove}) {
+  const index = Math.max(0, modules.findIndex(m => m.id === selected));
+  const current = modules[index];
+  const type = current && (current.configCode || (['S7','S8'].includes(current.code) ? 'SHELF' : current.code));
+  const button = 'min-h-11 min-w-11 rounded border border-stone-300 px-2 font-bold disabled:opacity-35';
+  const choice = button + ' aria-pressed:border-orange-700 aria-pressed:bg-orange-700 aria-pressed:text-white';
   return <section className="mx-auto max-w-2xl p-3 text-xs">
     <div className="mb-3 flex justify-between gap-1 text-center">
       <span>Left return <b className="block">{formatInches(room.openingLeft)}</b></span>
       <span className="font-bold text-teal-800">Door opening <b className="block">{formatInches(room.openingWidth)}</b></span>
       <span>Right return <b className="block">{formatInches(room.openingRight)}</b></span>
     </div>
-    <TechnicalDrawing drawing={drawing} room={room} compact />
+    <TechnicalDrawing drawing={drawing} room={room} compact
+      selection={{modules,index,select}} />
     <p className="mt-2 text-center text-stone-700">
       {(room.openingLeft>0 || room.openingRight>0) && 'Striped areas are side walls. '}
       {room.doorType==='sliding' ? 'Drawers must fit entirely on one side of the dashed line within the opening.' : 'Drawers must fit fully inside the door opening.'}
     </p>
+    {current && <div className="mx-auto mt-3 max-w-xl rounded-lg border border-stone-200 bg-white p-3" data-tower-editor="">
+      <div className="flex items-center justify-between gap-2">
+        <div aria-live="polite">
+          <strong className="text-sm">Tower {index+1} · {current.width}″</strong>
+          <p className="text-stone-600">{towerNames[current.code] || current.code}</p>
+        </div>
+        <div className="flex gap-1">
+          <button type="button" className={button+' text-lg'} aria-label="Move tower left" disabled={!index} onClick={()=>onMove(index,-1)}>←</button>
+          <button type="button" className={button+' text-lg'} aria-label="Move tower right" disabled={index===modules.length-1} onClick={()=>onMove(index,1)}>→</button>
+        </div>
+      </div>
+      <p className="mt-1 text-stone-600">Select a tower above to edit it. Use the arrows to change its position.</p>
+      <div className="mt-2 flex items-center justify-between border-t border-stone-200">
+        <strong>Tower width</strong>
+        <button type="button" className="min-h-11 font-bold text-red-700" onClick={()=>{
+          select((modules[index+1] || modules[index-1])?.id ?? null);
+          onRemove(current.id);
+        }}>Remove tower</button>
+      </div>
+      <div role="group" aria-label="Tower width" className="flex gap-1">
+        {getWidthOptions(type).map(w=><button key={w} type="button" className={choice+' flex-1'} aria-pressed={Number(current.width)===w} onClick={()=>onWidth(current.id,w)}>{w}″</button>)}
+      </div>
+      {room.remainingWidth < 0 && <p className="mt-2 rounded bg-red-50 p-2 text-sm font-bold text-red-800" data-width-warning="">
+        Too wide by {formatInches(-room.remainingWidth)}. Reduce the width or remove a tower.
+      </p>}
+      <h3 className="mb-2 mt-3 font-bold">Tower type</h3>
+      <div role="group" aria-label="Tower type" className="grid grid-cols-2 gap-1">
+        {plannerConfigs.filter(c=>!['PN','PN2D'].includes(c.code)).map(c=>
+          <button type="button" className={choice} key={c.code} aria-pressed={type===c.code}
+            disabled={!getWidthOptions(c.code).includes(Number(current.width))}
+            onClick={()=>onType(current.id,c.code)}>{c.title}</button>)}
+      </div>
+      {Number(current.width)<24 && <p className="mt-2 text-stone-600">{Number(current.width)===21?'21″ towers are shelves only. ':''}Choose 24″ or 30″ for drawer options.</p>}
+    </div>}
     {!drawing.towers.length && <p className="mt-2 text-center">Add a tower to see how it fits behind the opening.</p>}
     {room.drawerWarnings.map(message=><p key={message} className="mt-2 rounded bg-amber-50 p-2 text-amber-900">{message}</p>)}
   </section>;
 }
 
-function TechnicalDrawing({ drawing, room, compact = false }) {
+function TechnicalDrawing({ drawing, room, compact = false, selection }) {
   const margin = 20;
   const scale = 6;
   const showDoor = room && Number(room.openingWidth)>0 && Math.abs(Number(room.openingLeft)+Number(room.openingWidth)+Number(room.openingRight)-Number(room.wallWidth))<0.01;
@@ -1559,6 +1616,21 @@ function TechnicalDrawing({ drawing, room, compact = false }) {
       ))}
 
       {showDoor && <ReachInDoorOverlay room={room} x={wallX} y={top} height={height} scale={scale} />}
+      {selection && drawing.towers.map((tower,i)=>{
+        const active = selection.index===i;
+        const x = toX(tower.bayX);
+        const w = inch(tower.width);
+        const pick = () => selection.select(selection.modules[i].id);
+        return <g key={selection.modules[i].id} role="button" tabIndex={0}
+          aria-label={'Tower '+(i+1)+', '+tower.width+' inches'} aria-pressed={active}
+          className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-800"
+          onClick={pick} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}}}>
+          <rect x={x} y={top} width={w} height={height} fill={active?'#ea580c':'transparent'}
+            fillOpacity=".055" stroke={active?'#c2410c':'transparent'} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+          <rect x={x+w/2-42} y={top+6} rx="6" width="84" height="33" fill={active?'#c2410c':'#44403c'} />
+          <text x={x+w/2} y={top+29} textAnchor="middle" fontSize="19" fontWeight="bold" fill="white">{i+1} · {tower.width}″</text>
+        </g>;
+      })}
       {!compact && <>
       {showDoor && <g fontSize="14" fontWeight="bold" fill="#115e59">
         <text x={legendX} y={top-28}>Left return {formatInches(room.openingLeft)}</text>
@@ -3813,7 +3885,8 @@ export default function App({ internalRenderer = false }) {
   const [alignment, setAlignment] = useState(['left', 'right'].includes(requestedPlanDetails.alignment) ? requestedPlanDetails.alignment : 'center');
   const [reachInDoorType, setReachInDoorType] = useState(requestedPlanDetails.doorType || 'regular');
   const [pantryBay,setPantryBay] = useState(null);
-  const [plannerPreviewMode, setPlannerPreviewMode] = useState('plan');
+  const [regularBay, setRegularBay] = useState(null);
+  const [plannerPreviewMode, setPlannerPreviewMode] = useState(Number(plannerHeight)===72 ? 'plan' : 'front');
   const [plannerModules, setPlannerModules] = useState(() => requestedPlanModules || []);
   const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedReachInPlan?.extraParts) ? requestedReachInPlan.extraParts.filter(item=>!item.pantryAuto) : []);
   const {extraParts, pantryReady, toeKit} = usePantryParts(plannerModules,manualParts);
@@ -4012,13 +4085,24 @@ export default function App({ internalRenderer = false }) {
 
   const addPlannerModule = (configCode, targetIndex = null, width = null) => {
     setPlannerStep('design');
+    const added = createPlannerModule(configCode, plannerHeight, width);
+    setRegularBay(added.id);
     setPlannerModules((currentModules) => {
       const nextModules = [...currentModules];
       const insertAt = Number.isInteger(targetIndex) ? Math.max(0, Math.min(targetIndex, nextModules.length)) : nextModules.length;
 
-      nextModules.splice(insertAt, 0, createPlannerModule(configCode, plannerHeight, width));
+      nextModules.splice(insertAt, 0, added);
       return nextModules;
     });
+  };
+
+  const changeTowerType = (id, configCode) => {
+    setPlannerStep('design');
+    setPlannerModules(list=>list.map(m=>{
+      if (m.id!==id || !getWidthOptions(configCode).includes(Number(m.width))) return m;
+      const code = getPlannerCode(configCode,plannerHeight);
+      return {...m, configCode, code, label:(towerNames[code] || code)+' '+m.width+'"'};
+    }));
   };
 
   const removePlannerModule = (id) => {
@@ -4123,7 +4207,7 @@ export default function App({ internalRenderer = false }) {
     setClosetType('reach-in');
     setReachInRoomCaptured(false);
     setPlannerStep('design');
-    setPlannerPreviewMode('plan');
+    setPlannerPreviewMode(Number(plannerHeight)===72 ? 'plan' : 'front');
   };
 
   const newPantry = width => ({...createPlannerModule('PN',72,width), pantry:emptyPantry()});
@@ -4165,6 +4249,7 @@ export default function App({ internalRenderer = false }) {
   const changePlannerHeight = (height) => {
     setPlannerStep('design');
     setPlannerHeight(height);
+    setPlannerPreviewMode(Number(height)===72 ? 'plan' : 'front');
     setPlannerModules((currentModules) =>
       currentModules.map((module) => {
         const current = module.configCode || (['S7', 'S8'].includes(module.code) ? 'SHELF' : module.code);
@@ -4431,6 +4516,7 @@ export default function App({ internalRenderer = false }) {
                     />
                   </section>
                   )}
+                  {!customizePantry && plannerModules.length>0 && <ReachInWidthStatus room={plannerPlanDetails} />}
                   <div role="group" aria-label="Reach-in wall alignment" className="flex flex-wrap items-center gap-1 rounded border border-stone-200 bg-white p-3 text-xs font-bold">
                     <span className="mr-auto pr-2 text-stone-700">Wall alignment</span>
                     {['left', 'center', 'right'].map((side) => (
@@ -4440,7 +4526,7 @@ export default function App({ internalRenderer = false }) {
                       </button>
                     ))}
                   </div>
-                  {!customizePantry && <ModuleControlStrip
+                  {!customizePantry && plannerPreviewMode!=='front' && <ModuleControlStrip
                     modules={plannerModules}
                     height={plannerHeight}
                     onRemove={removePlannerModule}
@@ -4457,16 +4543,16 @@ export default function App({ internalRenderer = false }) {
                   ) : null}
                 </div>
                 <section className="relative min-w-0 bg-white">
-                  <div className={(customizePantry?'mx-auto mt-2':'sticky top-2 z-20 ml-auto mr-3 mt-3')+' flex w-fit rounded border border-stone-300 bg-white p-0.5 text-xs font-bold shadow-sm'}>
+                  <div className={(customizePantry || plannerPreviewMode==='front'?'mx-auto mt-2':'sticky top-2 z-20 ml-auto mr-3 mt-3')+' flex w-fit rounded border border-stone-300 bg-white p-0.5 text-xs font-bold shadow-sm'}>
                     {[
-                      ...(customizePantry ? [['plan','Front view'],['floor','Floor plan']] : [['plan','Plan'],['front','Front view']]),
+                      ...(customizePantry ? [['plan','Front view'],['floor','Floor plan']] : [['front','Front view'],['plan','Plan']]),
                       ['3d', '3D'],
                     ].map(([mode, label]) => (
                       <button
                         key={mode}
                         type="button"
                         aria-pressed={plannerPreviewMode===mode} onClick={() => setPlannerPreviewMode(mode)}
-                        className={`${customizePantry?'min-h-11':''} rounded px-3 py-1.5 transition ${plannerPreviewMode === mode ? 'bg-brand-orange text-white' : 'text-stone-600 hover:bg-stone-100'}`}
+                        className={`${customizePantry || plannerPreviewMode==='front'?'min-h-11':''} rounded px-3 py-1.5 transition ${plannerPreviewMode === mode ? 'bg-brand-orange text-white' : 'text-stone-600 hover:bg-stone-100'}`}
                       >
                         {label}
                       </button>
@@ -4482,7 +4568,9 @@ export default function App({ internalRenderer = false }) {
                       create={newPantry} onChange={setPlannerModules} />
                   </div>}
                   {customizePantry && plannerPreviewMode==='plan' ? null : !customizePantry && plannerPreviewMode==='front' ? (
-                    <RegularReachInFront drawing={drawing} room={plannerPlanDetails} />
+                    <RegularReachInFront drawing={drawing} room={plannerPlanDetails} modules={plannerModules}
+                      selected={regularBay} select={setRegularBay} onType={changeTowerType}
+                      onWidth={updatePlannerModuleWidth} onMove={movePlannerModule} onRemove={removePlannerModule} />
                   ) : plannerPreviewMode !== '3d' ? (
                     <div className="min-w-0 bg-stone-50 p-2 pt-3 sm:p-4">
                       <ReachInPlanView
