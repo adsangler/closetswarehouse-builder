@@ -1,4 +1,4 @@
-import { RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { PantryOptions, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
 import { fitPantry, emptyPantry } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { getReachInStart } from './wallAlignment.js';
@@ -3755,7 +3755,7 @@ export default function App({ internalRenderer = false }) {
   const [plannerPreviewMode, setPlannerPreviewMode] = useState('plan');
   const [plannerModules, setPlannerModules] = useState(() => requestedPlanModules || []);
   const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedReachInPlan?.extraParts) ? requestedReachInPlan.extraParts.filter(item=>!item.pantryAuto) : []);
-  const {extraParts, pantryReady} = usePantryParts(plannerModules,manualParts);
+  const {extraParts, pantryReady, toeKit} = usePantryParts(plannerModules,manualParts);
   const [plannerStep, setPlannerStep] = useState('design');
 
   useEffect(() => {
@@ -4413,6 +4413,7 @@ export default function App({ internalRenderer = false }) {
                     {plannerPlanDetails.drawerWarnings.map((message,k)=><p key={k} role="alert" className="text-sm text-red-700">{message}</p>)}
                     {plannerPlanDetails.requiredWidth>Number(wallWidth) && <p role="alert" className="text-sm text-red-700">Towers exceed wall space. Auto-fit or remove a tower.</p>}
                     <PantryEditor modules={plannerModules} space={Number(wallWidth)-2} alignment={alignment}
+                      wallWidth={wallWidth} depth={reachInDepth} ceiling={ceilingHeight} opening={reachInOpeningWidth}
                       selected={pantryBay} select={setPantryBay}
                       left={Number(reachInOpeningLeft)} right={Number(reachInOpeningRight)} allowed={pantryDrawerAllowed}
                       create={newPantry} onChange={setPlannerModules} />
@@ -4465,7 +4466,7 @@ export default function App({ internalRenderer = false }) {
                       <ReachInClosetDetailsSummary planDetails={plannerPlanDetails} moduleCount={plannerModules.length} embedded />
                     </section>
                   )}
-                  <AddPartsCard items={manualParts} onChange={setExtraParts} plannedWidths={[...new Set(plannerModules.map((module) => Number(module.width)))]} />
+                  {Number(plannerHeight)===72 ? <PantryOptions items={manualParts} onChange={setExtraParts} modules={plannerModules} toeKit={toeKit} /> : <AddPartsCard items={manualParts} onChange={setExtraParts} plannedWidths={[...new Set(plannerModules.map((module) => Number(module.width)))]} />}
                   <MatchPanel
         setRoomName={setRoomName}
                     evaluation={plannerEvaluation}

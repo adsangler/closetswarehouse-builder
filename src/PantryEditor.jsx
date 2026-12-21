@@ -13,8 +13,66 @@ export function usePantryParts(modules, manual) {
   },[enabled]);
   return useMemo(()=>{
     const {rows,ready} = pantryParts(modules,records);
-    return {extraParts:[...manual,...rows], pantryReady:ready};
+    return {extraParts:[...manual,...rows], pantryReady:ready, toeKit:records.find(r=>r.sku==='TKK-21-5-W')};
   },[modules,records,manual]);
+}
+
+// Keep optional 21-inch kits and previously saved loose parts separate from tower quantities.
+export function PantryOptions({items, onChange, modules, toeKit}) {
+  const count = modules.filter(m=>m.code==='PN' && Number(m.width)===21).length;
+  const isKick = item=>item.sku==='TKK-21-5-W';
+  const qty = items.filter(isKick).reduce((n,item)=>n+Number(item.quantity),0);
+  const other = items.filter(item=>!isKick(item));
+  if (!count && !items.length) return null;
+  function setQty(n) {
+    if (!n) return onChange(other);
+    const kit=items.find(isKick) || {
+      type:'toeKick', width:21, sku:toeKit.sku, name:'21″ toe kick kit', price:Number(toeKit.price),
+      productUrl:toeKit.shopifyActive===false?'':'https://closetswarehouse.com/products/'+(toeKit.shopifyHandle||toeKit.sku).toLowerCase(),
+    };
+    onChange([...other,{...kit,quantity:n}]);
+  }
+  const button='min-h-11 min-w-11 rounded border border-stone-300 px-2 font-bold disabled:opacity-30';
+  return <div className="grid gap-2 rounded bg-white p-3 text-sm">
+    {(count>0 || qty>0) && <div className="flex items-center justify-between gap-2">
+      <span>Optional 21″ toe kick kit</span>
+      <div className="flex items-center gap-2">
+        <button type="button" className={button} aria-label="Remove toe kick kit" disabled={!qty} onClick={()=>setQty(qty-1)}>−</button>
+        {qty}
+        <button type="button" className={button} aria-label="Add toe kick kit" disabled={qty>=count || !(Number(toeKit?.price)>0)} onClick={()=>setQty(qty+1)}>+</button>
+      </div>
+    </div>}
+    {qty>count && <p className="text-xs text-orange-800">More toe kick kits than 21″ towers are included in this plan.</p>}
+    {other.map((item,k)=><div className="flex items-center justify-between gap-2" key={k}>
+      <span>{item.quantity} × {item.name || item.sku}</span>
+      <button type="button" className={button} onClick={()=>onChange(items.filter(part=>part!==item))}>Remove</button>
+    </div>)}
+  </div>;
+}
+
+const inches = value => Number(Number(value).toFixed(2))+'″';
+
+function WallSpace({width, ceiling, depth, opening, used, space}) {
+  const reserved = Math.max(0,width-space);
+  const free = Number((space-used).toFixed(2));
+  return <div data-wall-space="" className="mt-1 rounded-lg border border-stone-200 bg-stone-50 px-2 py-2 text-xs">
+    <div className="grid grid-cols-3 divide-x divide-stone-200 text-center" aria-live="polite">
+      {[['Wall width',width],['Used',used],[free<0?'Over by':'Available',Math.abs(free)]].map(([label,value],i)=>
+        <div key={label} className={i!==2?'text-stone-700':free<0?'text-red-700':'text-emerald-800'}>
+          {label}<b className="block text-base tabular-nums">{inches(value)}</b>
+        </div>)}
+    </div>
+    <div aria-hidden="true" className="my-2 flex h-2 overflow-hidden rounded-full bg-emerald-200">
+      <div className={free<0?'bg-red-600':'bg-orange-600'} style={{width:100*Math.min(used,space)/Math.max(1,width)+'%'}} />
+      <div className="ml-auto bg-stone-400" style={{width:100*reserved/Math.max(1,width)+'%'}} />
+    </div>
+    <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-stone-700">
+      {depth!=null && <span>Depth {inches(depth)}</span>}
+      <span>Ceiling {inches(ceiling)}</span>
+      <span>Opening {inches(opening)}</span>
+    </div>
+    {reserved>0 && <p className="mt-1 text-center text-stone-600">{inches(reserved)} reserved for {depth!=null?'installation':'corners'} · {inches(space)} usable</p>}
+  </div>;
 }
 
 export function RoomDisclosure({active, summary, onEdit, children}) {
@@ -30,7 +88,7 @@ export function RoomDisclosure({active, summary, onEdit, children}) {
   </div>;
 }
 
-export function PantryEditor({modules,space,alignment="center",selected,select,onChange,create,allowed=()=>true,left=0,right=0}) {
+export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alignment="center",selected,select,onChange,create,allowed=()=>true,left=0,right=0}) {
   const viewport = React.useRef(null);
   const [previous,setPrevious] = useState(null);
   const [warning,warn] = useState('');
@@ -73,12 +131,13 @@ export function PantryEditor({modules,space,alignment="center",selected,select,o
   const remaining=current && 35.625-current.drawers.reduce((s,h)=>s+h,0);
   return <div className="min-w-0 bg-white p-1 text-sm sm:p-3" data-pantry-editor="">
     <div className="flex flex-wrap items-center justify-between gap-1">
-      <strong>72″ pantry · {used(modules)}″ wide</strong>
+      <strong>72″ high · 14″ deep</strong>
       <div className="flex gap-2">
         {previous && <button type="button" className={button} onClick={()=>{onChange(previous);setPrevious(null);warn('')}}>Undo</button>}
         <button type="button" className={button} onClick={()=>commit(fitPantry(space,left,right).map(create),null)}>Auto-fit</button>
       </div>
     </div>
+    <WallSpace width={Number(wallWidth)} space={Math.max(0,space)} used={used(modules)} ceiling={ceiling} depth={depth} opening={opening} />
     <div className="pantry-viewport" ref={viewport}>
       {m ? <div className="pantry-front" style={{
         '--run':Math.max(used(modules),1), '--space':Math.max(space,used(modules),1),

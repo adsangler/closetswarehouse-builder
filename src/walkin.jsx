@@ -1,4 +1,4 @@
-import { RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { PantryOptions, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
 import { fitPantry, emptyPantry, pantryLayout } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { walkInEstimate, wallPricesFromSummaries } from './wallPrices.js';
@@ -1336,7 +1336,7 @@ function TowerConfigIcon({ code, compact = false }) {
   );
 }
 
-function WallRunEditor({ selectedBay,selectBay,onPantry, wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, grayBefore = 0, grayAfter = 0, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
+function WallRunEditor({ ceiling,opening,selectedBay,selectBay,onPantry, wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, grayBefore = 0, grayAfter = 0, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
   const moveLabels =
     wall === 'back'
       ? { previous: '<', next: '>', previousTitle: 'Move left', nextTitle: 'Move right' }
@@ -1364,7 +1364,7 @@ function WallRunEditor({ selectedBay,selectBay,onPantry, wall, alignment, onAlig
         <span>
           <span className="block text-base font-bold text-stone-950">{wallLabels[wall]}</span>
           <span className={`text-xs font-semibold ${exceedsLength ? 'text-red-700' : 'text-stone-500'}`}>
-            {modules.length ? `${modules.length} tower${modules.length === 1 ? '' : 's'}` : '0 towers'} / {usageText}
+            {modules.length ? `${modules.length} tower${modules.length === 1 ? '' : 's'}` : '0 towers'}{wallHeight===72 ? '' : ' / '+usageText}
           </span>
         </span>
         <div role="group" aria-label={`Alignment for ${wallLabels[wall]}`} className="flex flex-wrap items-center gap-1 text-xs font-bold">
@@ -1385,7 +1385,7 @@ function WallRunEditor({ selectedBay,selectBay,onPantry, wall, alignment, onAlig
       )}
 
       {wallHeight===72 ? <PantryEditor modules={wall==='left'||wall==='leftReturn'?[...modules].reverse():modules}
-        space={availableLength} alignment={alignment} selected={selectedBay} select={selectBay}
+        space={availableLength} wallWidth={rawLength} ceiling={ceiling} opening={opening} alignment={alignment} selected={selectedBay} select={selectBay}
         create={newWalkPantry} onChange={next=>onPantry(wall==='left'||wall==='leftReturn'?[...next].reverse():next)} /> : <>
       <div className={wallHeight === 72 ? 'mb-3 rounded border border-orange-200 bg-orange-50 p-2' : 'mb-3 grid grid-cols-4 gap-2 rounded border border-orange-200 bg-orange-50 p-2 sm:grid-cols-7'}>
         {(wallHeight === 72 ? [pantryConfig] : moduleConfigs).map((config) => (
@@ -3153,7 +3153,7 @@ function AddPartsCard({ items, onChange, plannedWidths, priceUnlocked }) {
   );
 }
 
-function SummaryPanel({ manualParts, setRoomName, room, corners, runs, evaluation, pricing, extraParts, setExtraParts, isCatalogReady }) {
+function SummaryPanel({ pantryOnly,toeKit,manualParts, setRoomName, room, corners, runs, evaluation, pricing, extraParts, setExtraParts, isCatalogReady }) {
   const [customer, setCustomer] = useState(getPlannerContact);
   const [hasKnownContact, setHasKnownContact] = useState(hasPlannerContact);
   const [priceUnlocked, setPriceUnlocked] = useState(false);
@@ -3315,7 +3315,7 @@ function SummaryPanel({ manualParts, setRoomName, room, corners, runs, evaluatio
 
         </div>
       )}
-      <AddPartsCard items={manualParts} onChange={setExtraParts} plannedWidths={[...new Set(Object.values(runs).flat().map((module) => Number(module.width)))]} priceUnlocked={priceUnlocked} />
+      {pantryOnly ? <PantryOptions items={manualParts} onChange={setExtraParts} modules={Object.values(runs).flat()} toeKit={toeKit} /> : <AddPartsCard items={manualParts} onChange={setExtraParts} plannedWidths={[...new Set(Object.values(runs).flat().map((module) => Number(module.width)))]} priceUnlocked={priceUnlocked} />}
       {!priceUnlocked && (
         <form className="mt-3 rounded border border-stone-200 bg-white p-3" onSubmit={submitForVerification}>
           <h3 className="text-sm font-bold text-stone-950">Save your plan and see the price</h3>
@@ -3387,7 +3387,7 @@ function WalkInPlanner() {
   });
   const [productCatalog, setProductCatalog] = useState([]);
   const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedPlan?.extraParts) ? requestedPlan.extraParts.filter(item=>!item.pantryAuto) : []);
-  const {extraParts, pantryReady} = usePantryParts(useMemo(()=>Object.values(runs).flat(),[runs]),manualParts);
+  const {extraParts, pantryReady, toeKit} = usePantryParts(useMemo(()=>Object.values(runs).flat(),[runs]),manualParts);
   const [catalogReady, setCatalogReady] = useState(false);
   const evaluation = useMemo(() => evaluatePlan(room, corners, runs), [room, corners, runs]);
   const roomEvaluation = useMemo(() => evaluateRoomStep(room), [room]);
@@ -3696,6 +3696,7 @@ function WalkInPlanner() {
               {visibleWalls.map((wall) => (
                 <div key={wall} className="min-w-0" hidden={pantryWalls.includes(wall) && (viewMode!=='plan'||currentWall!==wall)}>
                 <WallRunEditor
+                  ceiling={room.ceilingHeight} opening={room.openingWidth}
                   selectedBay={pantryBays[wall]} selectBay={id=>setPantryBays(prev=>({...prev,[wall]:id}))}
                   wall={wall}
                   onPantry={next=>setRuns(current=>({...current,[wall]:next}))}
@@ -3738,7 +3739,7 @@ function WalkInPlanner() {
           <div className="space-y-3">
             <WallRunsSummary room={room} evaluation={evaluation} />
             <ValidationPanel evaluation={evaluation} />
-            <SummaryPanel manualParts={manualParts} setRoomName={setRoomName} room={room} corners={corners} runs={runs} evaluation={evaluation} pricing={pricing} extraParts={extraParts} setExtraParts={setExtraParts} isCatalogReady={catalogReady} />
+            <SummaryPanel pantryOnly={visibleWalls.every(wall=>getWallHeight(room,wall)===72)} toeKit={toeKit} manualParts={manualParts} setRoomName={setRoomName} room={room} corners={corners} runs={runs} evaluation={evaluation} pricing={pricing} extraParts={extraParts} setExtraParts={setExtraParts} isCatalogReady={catalogReady} />
           </div>
         </aside>
       </section>
