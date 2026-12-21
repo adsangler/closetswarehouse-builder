@@ -11,6 +11,14 @@
 
   const iframe = document.querySelector('.cw-designer-fullwidth iframe');
   if (!iframe) return;
+  // Only forward the preset to the matching planner, never to a saved layout.
+  if (new URLSearchParams(window.location.search).get('pantry') === '1' && iframe.src) {
+    const planner = new URL(iframe.src, window.location.origin);
+    if (planner.origin === plannerOrigin && planner.pathname === page.path && !planner.searchParams.has('plan') && !planner.searchParams.has('pantry')) {
+      planner.searchParams.set('pantry', '1');
+      iframe.src = planner.href;
+    }
+  }
   const utmParameters = new URLSearchParams();
   for (const [key, value] of new URLSearchParams(window.location.search)) {
     if (/^utm_[a-z0-9_]+$/i.test(key) && value) utmParameters.append(key, value);

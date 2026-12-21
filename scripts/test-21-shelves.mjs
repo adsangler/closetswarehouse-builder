@@ -45,7 +45,6 @@ for (const walk of [false, true]) {
   });
 
   for (const [code, height, price, adjustable] of cases) {
-    if (walk && height === 72) continue;
     test(file + ': 21-inch ' + code + ' pricing, saved layout and parts', () => {
       const item = ctx[product]({ fields: { shopify_sku: code + '-23-' + height + '-14-W',
         Height: height, retail_price: price, Status: 'Active', shopify_active: false } });

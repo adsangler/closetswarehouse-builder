@@ -30,7 +30,7 @@ const phoneDisplay = '(954) 247-8032';
 const phoneHref = 'tel:+19542478032';
 const cornerReachGap = 12;
 const cornerStopDistance = closetDepth + cornerReachGap;
-const closetHeights = [84, 96];
+const closetHeights = [72, 84, 96];
 const allowedModuleWidths = [18, 24, 30];
 const toeKickHeight = 5;
 const drawerSideOverlay = panelThickness / 2 - 1 / 16;
@@ -201,6 +201,7 @@ function PrintablePlanReference({ quoteId, roomName, planType = 'Closet plan' })
   );
 }
 
+const pantryConfig = { code: 'PN', label: 'Pantry shelving', defaultWidth: 24 };
 const moduleConfigs = [
   { code: 'LH', label: 'Long Hang', defaultWidth: 24 },
   { code: 'DH', label: 'Double Hang', defaultWidth: 24 },
@@ -213,6 +214,7 @@ const moduleConfigs = [
 ];
 
 const towerNames = {
+  PN: 'Pantry shelving',
   FR: 'Frame Only',
   LH: 'Long Hang',
   DH: 'Double Hang',
@@ -225,7 +227,7 @@ const towerNames = {
   S9: '8-Shelf',
 };
 
-const towerCodePattern = /^(FR|LH|DH|HS|S3D|3DS|H3D|3DH|S2D|2DS|S7|S8|S9)$/;
+const towerCodePattern = /^(PN|FR|LH|DH|HS|S3D|3DS|H3D|3DH|S2D|2DS|S7|S8|S9)$/;
 const widthTokenPattern = /^(18|21|24|30)$/;
 const singleTowerWidthTokenMap = {
   20: 18,
@@ -303,6 +305,7 @@ function normalizeTowerCode(code) {
 }
 
 function getShelfCodeForHeight(height) {
+  if (Number(height) === 72) return 'PN';
   return Number(height) >= 96 ? 'S8' : 'S7';
 }
 
@@ -311,7 +314,7 @@ function getWalkInProductCode(module, height) {
 }
 
 function getWalkInWidthOptions(code) {
-  if (['SHELF', 'S7', 'S8'].includes(code)) return [18, 21, 24, 30];
+  if (['PN', 'SHELF', 'S7', 'S8'].includes(code)) return [18, 21, 24, 30];
   return ['S3D', 'H3D', 'S2D'].includes(code) ? [24, 30] : allowedModuleWidths;
 }
 
@@ -389,7 +392,7 @@ function kitRecordToProduct(record) {
     return null;
   }
 
-  const height = Number(fields.Height) || (normalizeHandle(sku).includes('-96-') ? 96 : 84);
+  const height = Number(fields.Height) || (normalizeHandle(sku).includes('-72-') ? 72 : normalizeHandle(sku).includes('-96-') ? 96 : 84);
   const assembledWidth = Number(fields.Width) || getRunLength(towerSpecs);
   const shopifyHandle = getShopifyHandle(fields, sku);
   const shopifyActive = fields.shopify_active === true;
@@ -507,11 +510,11 @@ function getWalkInSupportedWidthOptions(modules, moduleIndex, widthOptions, heig
 
 function getWallHeight(room, wall) {
   const height = numberValue(room[wallHeightKeys[wall]]);
-  return closetHeights.includes(height) ? height : closetHeights[1];
+  return closetHeights.includes(height) ? height : 96;
 }
 
 function createModule(code) {
-  const config = moduleConfigs.find((item) => item.code === code) || moduleConfigs[0];
+  const config = code === 'PN' ? pantryConfig : moduleConfigs.find((item) => item.code === code) || moduleConfigs[0];
 
   return {
     id: uid(),
@@ -633,7 +636,7 @@ function evaluatePlan(room, corners, runs) {
   }
 
   if (selectedHeights.some((height) => !closetHeights.includes(height))) {
-    blocking.push('Closet height must be 84" or 96" on every wall.');
+    blocking.push('Closet height must be 72", 84" or 96" on every wall.');
   }
 
   if (ceilingHeight <= 0 || selectedHeights.some((height) => ceilingHeight <= height)) {
@@ -705,7 +708,7 @@ function evaluateRoomStep(room) {
   }
 
   if (['back', 'left', 'right'].some((wall) => !closetHeights.includes(getWallHeight(room, wall)))) {
-    blocking.push('Closet height must be 84" or 96" on every wall.');
+    blocking.push('Closet height must be 72", 84" or 96" on every wall.');
   }
 
   if (ceilingHeight <= 0 || ['back', 'left', 'right'].some((wall) => ceilingHeight <= getWallHeight(room, wall))) {
@@ -812,6 +815,7 @@ function RoomSetup({ room, setRoom, corners, setCorners, enabledWalls, onToggleW
 
       <div className="mt-4 grid gap-2">
         <h3 className="text-xs font-bold uppercase text-stone-500">Closet System Height</h3>
+        <p className="text-xs font-semibold text-stone-600">Choose 72″ for pantry shelving. Return walls use the height of the adjoining side wall.</p>
         {numberValue(room.ceilingHeight) <= Math.max(...['back', 'left', 'right'].map((wall) => getWallHeight(room, wall))) && (
           <div className="rounded bg-red-50 px-3 py-2 text-sm font-bold text-red-700">
             Room ceiling must be higher than every selected closet system height.
@@ -821,11 +825,12 @@ function RoomSetup({ room, setRoom, corners, setCorners, enabledWalls, onToggleW
           {['back', 'left', 'right'].map((wall) => (
             <div key={wall} className="rounded border border-stone-200 p-2">
               <div className="mb-2 text-xs font-bold text-stone-600">{wallLabels[wall]}</div>
-              <div className="grid grid-cols-2 rounded border border-stone-300 bg-white p-0.5 text-xs font-bold">
+              <div role="group" aria-label={wallLabels[wall] + " height"} className="grid grid-cols-3 rounded border border-stone-300 bg-white p-0.5 text-xs font-bold">
                 {closetHeights.map((height) => (
                   <button
                     key={height}
                     type="button"
+                    aria-pressed={getWallHeight(room, wall) === height}
                     onClick={() => updateHeight(wall, height)}
                     className={`rounded px-2 py-1.5 ${getWallHeight(room, wall) === height ? 'bg-brand-orange text-white' : 'text-stone-600 hover:bg-stone-100'}`}
                   >
@@ -1060,7 +1065,7 @@ function RoomCaptureStep({ room, setRoom, corners, setCorners, enabledWalls, onT
     <main className="app-shell bg-brand-ui text-brand-black">
       <header className="app-header flex flex-col items-stretch justify-center gap-2 border-b border-stone-200 bg-white px-4 py-2 sm:flex-row sm:items-center sm:justify-between sm:py-0">
         <div className="min-w-0">
-          <h1 className="text-lg font-bold text-stone-950">Walk-in Shape Planner</h1>
+          <h1 className="text-lg font-bold text-stone-950">{['left', 'back', 'right'].every(wall => getWallHeight(room, wall) === 72) ? 'Walk-in Pantry / Short Closet' : 'Walk-in Shape Planner'}</h1>
           <p className="text-xs font-semibold text-stone-500">Step 1: room dimensions</p>
         </div>
         <div className="flex flex-wrap justify-start gap-2 sm:justify-end">
@@ -1290,6 +1295,7 @@ function TowerConfigIcon({ code, compact = false }) {
     S3D: [24, 38, 52],
     H3D: [28],
     S2D: [24, 38, 52],
+    PN: [36, 64, 94],
     SHELF: [22, 34, 46, 58, 70, 82],
   }[code] || [34, 58, 82];
   const drawers = {
@@ -1376,18 +1382,23 @@ function WallRunEditor({ wall, alignment, onAlign, wallHeight, usableLength, raw
         </div>
       )}
 
-      <div className="mb-3 grid grid-cols-4 gap-2 rounded border border-orange-200 bg-orange-50 p-2 sm:grid-cols-7">
-        {moduleConfigs.map((config) => (
+      <div className={wallHeight === 72 ? 'mb-3 rounded border border-orange-200 bg-orange-50 p-2' : 'mb-3 grid grid-cols-4 gap-2 rounded border border-orange-200 bg-orange-50 p-2 sm:grid-cols-7'}>
+        {(wallHeight === 72 ? [pantryConfig] : moduleConfigs).map((config) => (
           <button
             key={config.code}
             type="button"
             onClick={() => addConfiguration(config.code)}
             aria-label={`Add ${config.label} to ${wallLabels[wall]}`}
             title={`${config.label} - ${config.defaultWidth}" default bay`}
-            className="relative grid min-h-[88px] place-items-center rounded border border-stone-200 bg-white px-2 py-2 transition hover:border-brand-orange hover:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange"
+            className={wallHeight === 72 ? 'relative flex w-full items-center gap-3 rounded border border-stone-200 bg-white p-2 text-left hover:border-brand-orange' : 'relative grid min-h-[88px] place-items-center rounded border border-stone-200 bg-white px-2 py-2 transition hover:border-brand-orange hover:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange'}
           >
             <TowerConfigIcon code={config.code} />
-            <span className="sr-only">{config.label}</span>
+            {wallHeight === 72 ? (
+              <span className="pr-5 text-xs text-stone-600">
+                <strong className="mb-1 block text-sm text-stone-950">Add 72″ pantry shelving</strong>
+                Two fixed and two adjustable shelves. Choose an 18″, 21″, 24″ or 30″ bay after adding.
+              </span>
+            ) : <span className="sr-only">{config.label}</span>}
             <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded bg-orange-50 text-xs font-bold leading-none text-brand-orange">+</span>
           </button>
         ))}
@@ -1723,7 +1734,7 @@ function WalkInFrontViews({ room, runs, wallPrices }) {
         </div>
         <div className="mb-1 text-[11px] font-semibold text-stone-500">Room-facing elevation — left and right match the view from inside the closet.</div>
         <svg data-drawing-title={`${wallLabels[wall]} Front View`} data-module-order={elevationModules.map((module) => module.id || `${module.code}-${module.width}`).join('|')} viewBox={`0 0 ${viewWidth} ${viewHeight}`} className="h-auto w-full bg-white">
-          <rect x={toX(0)} y={toY(toeKickHeight)} width={inch(runLength)} height={inch(toeKickHeight)} className="fill-stone-200 stroke-stone-500" />
+          {height !== 72 && <rect x={toX(0)} y={toY(toeKickHeight)} width={inch(runLength)} height={inch(toeKickHeight)} className="fill-stone-200 stroke-stone-500" />}
           {panelXs.map((x, index) => (
             <rect
               key={`${wall}-panel-${index}`}
@@ -2017,6 +2028,17 @@ function WalkInHanger({ xPosition, y, z, scale = 0.72 }) {
   );
 }
 
+function WalkInPanel({ x, height, material }) {
+  if (height !== 72) {
+    return <WalkInBoxPart position={[x, height / 2, 0]} scale={[panelThickness, height, closetDepth]} material={material} />;
+  }
+  // Pantry divider panels have a 5-inch by 1-inch rear baseboard notch.
+  return <>
+    <WalkInBoxPart position={[x, (height + 5) / 2, 0]} scale={[panelThickness, height - 5, closetDepth]} material={material} />
+    <WalkInBoxPart position={[x, 2.5, 0.5]} scale={[panelThickness, 5, closetDepth - 1]} material={material} />
+  </>;
+}
+
 function WalkInModule3D({ module, height }) {
   const code = getWalkInLayoutCode(module, height);
   const width = numberValue(module.width);
@@ -2031,8 +2053,8 @@ function WalkInModule3D({ module, height }) {
 
   return (
     <group>
-      <WalkInBoxPart position={[-width / 2 - panelThickness / 2, height / 2, 0]} scale={[panelThickness, height, closetDepth]} material={panelMaterial} />
-      <WalkInBoxPart position={[width / 2 + panelThickness / 2, height / 2, 0]} scale={[panelThickness, height, closetDepth]} material={panelMaterial} />
+      <WalkInPanel x={-width / 2 - panelThickness / 2} height={height} material={panelMaterial} />
+      <WalkInPanel x={width / 2 + panelThickness / 2} height={height} material={panelMaterial} />
 
       {layout.shelves.map((shelf, index) => (
         <WalkInBoxPart
@@ -2043,7 +2065,7 @@ function WalkInModule3D({ module, height }) {
         />
       ))}
 
-      <WalkInBoxPart position={[0, toeKickHeight / 2, toeKickPanelZ]} scale={[width, toeKickHeight, panelThickness]} material={edgeMaterial} />
+      {height !== 72 && <WalkInBoxPart position={[0, toeKickHeight / 2, toeKickPanelZ]} scale={[width, toeKickHeight, panelThickness]} material={edgeMaterial} />}
 
       {layout.rods.map((rod, rodIndex) => {
         const rodLength = Math.max(1, width - 2.4);
@@ -2387,7 +2409,7 @@ function WalkIn3DPreview({ room, runs, corners, evaluation, compact = false, thu
 
       return (
         <g>
-          {faceRect(0.04, 0, 0.96, toDisplayY(toeKickHeight), '#e8dfd2', '#9a6a4a')}
+          {actualHeight !== 72 && faceRect(0.04, 0, 0.96, toDisplayY(toeKickHeight), '#e8dfd2', '#9a6a4a')}
           {layout.shelves.map(shelfBoard)}
           {layout.rods.map((item, index) => rod(toDisplayY(item.y), index))}
           {layout.drawers.map((drawer, index) => {
@@ -2612,7 +2634,7 @@ function buildWalkInMaterials(runs) {
 
   return [
     { label: 'Vertical panels', quantity: allModules.length + Object.values(runs).filter((modules) => modules.length > 0).length },
-    { label: 'Toe kicks', quantity: allModules.length },
+    { label: 'Toe kicks', quantity: allModules.filter(module => module.code !== 'PN').length },
     { label: 'Wall runs', quantity: Object.values(runs).filter((modules) => modules.length > 0).length },
     { label: 'Towers', quantity: allModules.length },
   ];
@@ -3290,9 +3312,21 @@ function SummaryPanel({ setRoomName, room, corners, runs, evaluation, pricing, e
   );
 }
 
+// Derive the visible configuration without destroying the original when switching heights.
+function modulesForHeight(modules, height) {
+  return modules.map(module => {
+    if (height === 72) return { ...module, code: 'PN', label: pantryConfig.label };
+    if (module.code === 'PN' || !getWalkInWidthOptions(module.code).includes(Number(module.width))) {
+      return { ...module, code: 'SHELF', label: 'Shelf Tower' };
+    }
+    return module;
+  });
+}
+
 function WalkInPlanner() {
   const requestedPlan = useMemo(() => getRequestedWalkInPlan(), []);
   const requestedEstimatePage = useMemo(shouldShowEstimatePage, []);
+  const initialHeight = !requestedPlan && new URLSearchParams(window.location.search).get('pantry') === '1' ? 72 : 96;
   const defaultRoom = {
     backWidth: 96,
     leftDepth: 72,
@@ -3301,16 +3335,16 @@ function WalkInPlanner() {
     openingLeft: 33,
     openingRight: 33,
     ceilingHeight: 108,
-    backHeight: 96,
-    leftHeight: 96,
-    rightHeight: 96,
+    backHeight: initialHeight,
+    leftHeight: initialHeight,
+    rightHeight: initialHeight,
   };
   const [room, setRoom] = useState({ ...defaultRoom, ...(requestedPlan?.room || {}) });
   const setRoomName = (roomName) => setRoom((current) => ({ ...current, roomName }));
   const [corners, setCorners] = useState({ backLeft: 'back', backRight: 'back', entranceLeft: 'left', entranceRight: 'right', ...(requestedPlan?.corners || {}) });
   const [viewMode, setViewMode] = useState('plan');
   const [roomCaptured, setRoomCaptured] = useState(Boolean(requestedPlan));
-  const [runs, setRuns] = useState({
+  const [rawRuns, setRuns] = useState({
     back: [],
     left: [],
     right: [],
@@ -3318,6 +3352,9 @@ function WalkInPlanner() {
     rightReturn: [],
     ...(requestedPlan?.runs || {}),
   });
+  const runs = useMemo(() => Object.fromEntries(planWalls.map(wall =>
+    [wall, modulesForHeight(rawRuns[wall] || [], getWallHeight(room, wall))]
+  )), [room, rawRuns]);
   const [enabledWalls, setEnabledWalls] = useState({
     leftReturn: Boolean(requestedPlan?.runs?.leftReturn?.length),
     rightReturn: Boolean(requestedPlan?.runs?.rightReturn?.length),
@@ -3437,6 +3474,8 @@ function WalkInPlanner() {
   }
 
   const addModule = (code, wall = 'back') => {
+    const choices = getWallHeight(room, wall) === 72 ? [pantryConfig] : moduleConfigs;
+    if (!choices.some(config => config.code === code)) return;
     if (wall === 'leftReturn' || wall === 'rightReturn') {
       setEnabledWalls((current) => ({ ...current, [wall]: true }));
     }
@@ -3472,7 +3511,7 @@ function WalkInPlanner() {
           return module;
         }
 
-        const widthOptions = getWalkInWidthOptions(module.code);
+        const widthOptions = getWalkInWidthOptions(modulesForHeight([module], getWallHeight(room, wall))[0].code);
         const nextWidth = widthOptions.includes(Number(width)) ? Number(width) : widthOptions[0];
         return { ...module, width: nextWidth };
       }),
@@ -3524,7 +3563,7 @@ function WalkInPlanner() {
     <main className="app-shell bg-brand-ui text-brand-black">
       <header className="flex min-h-16 flex-col items-stretch justify-center gap-2 border-b border-stone-200 bg-white px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4">
         <div className="min-w-0">
-          <h1 className="text-lg font-bold text-stone-950">Walk-in Shape Planner</h1>
+          <h1 className="text-lg font-bold text-stone-950">{['left', 'back', 'right'].every(wall => getWallHeight(room, wall) === 72) ? 'Walk-in Pantry / Short Closet' : 'Walk-in Shape Planner'}</h1>
           <p className="text-xs font-semibold text-stone-500">Left, back, and right wall layout</p>
         </div>
         <div className="flex flex-wrap justify-start gap-2 sm:justify-end">

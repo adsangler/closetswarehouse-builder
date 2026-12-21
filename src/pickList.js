@@ -49,7 +49,7 @@ export function aggregatePartsBySku(parts) {
 
 const legacyHardwareCategories = new Set(['Tower hardware bags', 'Tower hardware kits']);
 
-export function buildPickList(materials = [], towerCount = 0, { pantry = false } = {}) {
+export function buildPickList(materials = [], towerCount = 0, { pantry = false, toeKickCount } = {}) {
   const savedKitCount = materials
     .filter((part) => legacyHardwareCategories.has(part.category))
     .reduce((sum, part) => sum + (Number(part.quantity) || 0), 0);
@@ -57,8 +57,9 @@ export function buildPickList(materials = [], towerCount = 0, { pantry = false }
   // A list with added parts can already contain the structural hardware rows.
   const savedToeKickScrews = materials.find(part => part.category === 'Toe kicks' && part.name === 'Toe-kick euro screw' && !part.sku);
   const savedToeKickBrackets = materials.find(part => ['Hardware', 'Toe kicks'].includes(part.category) && part.name === 'Toe-kick bracket' && !part.sku);
+  const kickCount = toeKickCount ?? (pantry ? 0 : total);
   const toeKickScrews = total
-    ? (pantry ? 0 : total * euroScrewsPerToeKick)
+    ? kickCount * euroScrewsPerToeKick
     : (Number(savedToeKickScrews?.quantity) || (Number(savedToeKickBrackets?.quantity) || 0) * euroScrewsPerToeKick / 2);
   const included = new Set(['WLB-S-1', 'CAMKIT-10-W', 'RDB-S-1', 'WOOD-SCREW', 'WALL-SCREW']);
   const parts = materials.filter((part) => {
@@ -99,7 +100,8 @@ export function buildPickList(materials = [], towerCount = 0, { pantry = false }
   }
   if (total) {
     for (const { name, category, perTower, toeKick, details = '' } of towerHardware) {
-      if (!pantry || !toeKick) parts.push({ name, category, sku: '', quantity: total * perTower, details });
+      const count = toeKick ? kickCount : total;
+      if (count) parts.push({ name, category, sku: '', quantity: count * perTower, details });
     }
   }
   const aggregated = new Map();

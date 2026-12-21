@@ -137,7 +137,7 @@ export function summarizePublishedPlan(record) {
     .map(({ wall, modules: group, height }) => ({
       wall, height,
       towers: group.map((module) => ({
-        code: module?.code === 'SHELF' ? (height === 96 || (!height && walkIn) ? 'S8' : 'S7') : legacyCodes[module?.code] || module?.code,
+        code: module?.code === 'SHELF' ? (height === 72 ? 'PN' : height === 96 || (!height && walkIn) ? 'S8' : 'S7') : legacyCodes[module?.code] || module?.code,
         width: Number(module?.width),
       })),
     }));

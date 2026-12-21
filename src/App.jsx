@@ -3607,6 +3607,13 @@ function ClosetTypeStart({ onReachIn }) {
             <div className="text-lg font-bold text-stone-950">Start reach-in design</div>
             <div className="mt-1 text-sm font-semibold text-stone-600">One back wall with depth, opening, and door type.</div>
           </button>
+          <details className="mt-3 rounded border border-brand-orange p-4">
+            <summary className="cursor-pointer text-lg font-bold">Pantry / Short Closet</summary>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <a className="rounded bg-brand-orange px-4 py-2 font-bold text-white" href="/?type=reach-in&pantry=1">Reach-in pantry</a>
+              <a className="rounded bg-brand-orange px-4 py-2 font-bold text-white" href="/walkin.html?type=walk-in&pantry=1">Walk-in pantry</a>
+            </div>
+          </details>
         </div>
       </section>
     </main>
@@ -3640,7 +3647,7 @@ function ReachInRoomCaptureStep({ setupProps, planDetails, onContinue, onBack })
     <main data-planner-build="h3d-30-v2" className="min-h-screen bg-brand-ui text-brand-black">
       <header className="flex min-h-16 flex-col items-stretch justify-center gap-2 border-b border-stone-200 bg-white px-4 py-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-lg font-bold text-stone-950">Reach-in Closet Planner</h1>
+          <h1 className="text-lg font-bold text-stone-950">{Number(planDetails.height) === 72 ? 'Reach-in Pantry / Short Closet' : 'Reach-in Closet Planner'}</h1>
           <p className="text-xs font-semibold text-stone-500">Step 1: closet dimensions and opening</p>
         </div>
         <div className="flex flex-wrap justify-start gap-2 sm:justify-end">
@@ -3725,7 +3732,7 @@ export default function App({ internalRenderer = false }) {
   const initialWallWidth = requestedPlanDetails.wallWidth || 96;
   const initialOpeningWidth = requestedPlanDetails.openingWidth || 70;
   const initialOpeningReturn = Number(Math.max(0, (Number(initialWallWidth) - Number(initialOpeningWidth)) / 2).toFixed(2));
-  const [plannerHeight, setPlannerHeight] = useState(requestedPlanDetails.height || 84);
+  const [plannerHeight, setPlannerHeight] = useState(requestedPlanDetails.height || (new URLSearchParams(window.location.search).get('pantry') === '1' ? 72 : 84));
   const [ceilingHeight, setCeilingHeight] = useState(requestedPlanDetails.ceilingHeight || 108);
   const [wallWidth, setWallWidth] = useState(initialWallWidth);
   const [reachInDepth, setReachInDepth] = useState(requestedPlanDetails.roomDepthInput || requestedPlanDetails.roomDepth || 24);

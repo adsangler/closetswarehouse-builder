@@ -84,7 +84,7 @@ function getPosition(module = {}, fallbackIndex = 0) {
 function getWalkInWallHeight(room = {}, wall = '') {
   const wallName = String(wall).replace(/Return$/, '');
   const height = Number(room[`${wallName}Height`] || room.height);
-  return [84, 96].includes(height) ? height : undefined;
+  return [72, 84, 96].includes(height) ? height : undefined;
 }
 
 function getPlanModules(quote = {}) {
@@ -190,7 +190,7 @@ function getPrintableMaterials(quote = {}, modules = [], isWalkIn = false) {
   const savedMaterials = Array.isArray(quote.materials) ? quote.materials : [];
   if (savedMaterials.length) {
     return buildPickList(normalizeStructuralHardware(savedMaterials, modules, quote.height || quote.planDetails?.height || quote.room?.height), modules.length, {
-      pantry: modules.length > 0 && modules.every(module => ['PN', 'PN2D'].includes(module.code || module.configCode)),
+      toeKickCount: modules.length ? modules.filter(module => Number(module.height) !== 72 && !['PN', 'PN2D'].includes(module.code || module.configCode)).length : undefined,
     });
   }
 
