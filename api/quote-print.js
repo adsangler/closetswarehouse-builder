@@ -189,7 +189,9 @@ function normalizeStructuralHardware(materials = [], modules = [], defaultHeight
 function getPrintableMaterials(quote = {}, modules = [], isWalkIn = false) {
   const savedMaterials = Array.isArray(quote.materials) ? quote.materials : [];
   if (savedMaterials.length) {
-    return buildPickList(normalizeStructuralHardware(savedMaterials, modules, quote.height || quote.planDetails?.height || quote.room?.height), modules.length);
+    return buildPickList(normalizeStructuralHardware(savedMaterials, modules, quote.height || quote.planDetails?.height || quote.room?.height), modules.length, {
+      pantry: modules.length > 0 && modules.every(module => ['PN', 'PN2D'].includes(module.code || module.configCode)),
+    });
   }
 
   const materials = isWalkIn

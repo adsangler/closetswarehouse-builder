@@ -138,7 +138,7 @@ export function buildResolvedParts({ parts, components, partComponents }) {
     const usesComponents = componentItems.length > 0;
     // These hardware kits are packed from components. Their supplier cost must
     // follow that BOM even when an older direct cost remains on the part.
-    const componentCostRequired = /^(CAMKIT-10-W|WLB-S-1|TKK-(18|24|30)-5-W)$/.test(recordSku(part));
+    const componentCostRequired = /^(CAMKIT-10-W|WLB-S-1|TKK-(18|21|24|30)-5-W)$/.test(recordSku(part));
     const useComponentCost = usesComponents && (componentCostRequired || explicitCost <= 0);
 
     return {

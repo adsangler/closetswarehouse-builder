@@ -12,6 +12,9 @@ const planIdPattern = /^(?:CWQ-[A-Z0-9-]{6,40}|\d{8}-\d{3}|\d{6,20})$/;
 const walls = ['back', 'left', 'right', 'leftReturn', 'rightReturn'];
 const wallNames = { back: 'back wall', left: 'left wall', right: 'right wall', leftReturn: 'left return', rightReturn: 'right return' };
 const legacyCodes = { S9: 'S8', '3DS': 'S3D', '3DH': 'H3D', '2DS': 'S2D' };
+function validBayWidth(code, width) {
+  return width === 21 ? ['PN', 'S7', 'S8'].includes(code) : [18, 24, 30].includes(width);
+}
 const names = {
   FR: 'frame-only', LH: 'long-hang', DH: 'double-hang', HS: 'hanging and shelving',
   S3D: 'shelving with three drawers', H3D: 'hanging with three drawers',
@@ -28,7 +31,7 @@ function decodeThumbnail(value) {
       group && [72, 84, 96].includes(group.height)
       && (group.wall === undefined || walls.includes(group.wall))
       && Array.isArray(group.towers) && group.towers.length > 0 && group.towers.length <= 64
-      && group.towers.every((tower) => tower && Object.hasOwn(names, tower.code) && [18, 24, 30].includes(tower.width))
+      && group.towers.every((tower) => tower && Object.hasOwn(names, tower.code) && validBayWidth(tower.code, tower.width))
     );
     return valid ? groups : null;
   } catch {
@@ -61,6 +64,7 @@ function dimensions(source, defaults) {
 function publicLayout(layout, quote, groups, walkIn, length) {
   const publicTowers = (group) => group.towers.map(({ code, width }, index) => ({
     code: walkIn && (code === 'S7' || code === 'S8') ? 'SHELF' : code,
+    ...(!walkIn && { configCode: ['S7', 'S8'].includes(code) ? 'SHELF' : code }),
     width, id: `bay-${group.wall || 'reach-in'}-${index + 1}`, label: names[code],
   }));
   if (walkIn) {
@@ -105,10 +109,12 @@ function savedExtraParts(layout, quote) {
     const width = Number(part?.width);
     const quantity = Number(part?.quantity);
     const price = Number(part?.price);
-    if (!['shelf', 'rod', 'shelfPins', 'rafix', 'smallDrawer', 'largeDrawer'].includes(type)
-      || !/^[A-Z0-9-]{3,32}$/.test(sku || '') || ![0, 18, 24, 30].includes(width)
+    if (type === 'toeKick' && (width !== 21 || sku !== 'TKK-21-5-W')) return [];
+    if (width === 21 && type !== 'toeKick' && (type !== 'shelf' || sku !== 'SH-21-14-W')) return [];
+    if (!['shelf', 'toeKick', 'rod', 'shelfPins', 'rafix', 'smallDrawer', 'largeDrawer'].includes(type)
+      || !/^[A-Z0-9-]{3,32}$/.test(sku || '') || ![0, 18, 21, 24, 30].includes(width)
       || !Number.isSafeInteger(quantity) || quantity < 1 || !Number.isFinite(price) || price < 0) return [];
-    return [{ type, sku, width, quantity, price, name: sku, productUrl: `https://closetswarehouse.com/products/${sku.toLowerCase()}` }];
+    return [{ type, sku, width, quantity, price, name: sku, productUrl: width === 21 ? '' : `https://closetswarehouse.com/products/${sku.toLowerCase()}` }];
   });
 }
 
@@ -136,7 +142,7 @@ export function summarizePublishedPlan(record) {
       })),
     }));
   const towers = groups.flatMap((group) => group.towers);
-  if (!towers.length || towers.some(({ code, width }) => !Object.hasOwn(names, code) || ![18, 24, 30].includes(width))) return null;
+  if (!towers.length || towers.some(({ code, width }) => !Object.hasOwn(names, code) || !validBayWidth(code, width))) return null;
 
   for (const group of groups) {
     if (group.towers.every(({ code }) => code === 'PN' || code === 'PN2D')) group.height = 72;
@@ -197,7 +203,7 @@ const styles = `
 `;
 
 function planTitle({ type, length, towerCount, price }) {
-  return `${type} closet · ${inches.format(length)} in total closet width · ${towerCount} ${towerCount === 1 ? 'tower' : 'towers'} · ${price === null ? 'Price unavailable' : money.format(price)}`;
+  return `${type} closet Â· ${inches.format(length)} in total closet width Â· ${towerCount} ${towerCount === 1 ? 'tower' : 'towers'} Â· ${price === null ? 'Price unavailable' : money.format(price)}`;
 }
 
 function planCard(plan, href, detail = false, lazy = false) {
@@ -407,7 +413,7 @@ export function createPublicPlansHandler(env = process.env, lookup = fetchPublis
         pageNumber < pageCount ? `<a href="${escapeHtml(pageUrl(pageNumber + 1))}" rel="next">Older plans</a>` : '',
       ].filter(Boolean).join(' ');
       return send(200, {
-        title: pageNumber === 1 ? 'Recent Plans' : `Recent Plans – Page ${pageNumber}`, description,
+        title: pageNumber === 1 ? 'Recent Plans' : `Recent Plans â€“ Page ${pageNumber}`, description,
         canonical: storefront && pageUrl(pageNumber),
         itemList: storefront ? pagePlans.map((plan) => link(plan.id)) : [],
         content: `<p>${intro}</p>

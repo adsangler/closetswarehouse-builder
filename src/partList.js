@@ -2,6 +2,8 @@ import { adjustableShelfCount } from './shelfCounts.js';
 import { buildPickList } from './pickList.js';
 
 export const towerNames = {
+  PN2D: 'Pantry & 2 Slim Drawers',
+  PN: 'Pantry',
   FR: 'Frame Only',
   LH: 'Long Hang',
   DH: 'Double Hang',
@@ -60,6 +62,7 @@ function addPart(parts, sku, name, quantity = 1, details = '', category = 'Parts
 export function getTowerPartCounts(code, height = 84) {
   const normalized = getLayoutCode({ code }, height);
   const adjustableShelves = adjustableShelfCount(normalized, height);
+  if (normalized === 'PN2D') return { fixedShelves: 2, adjustableShelves, rods: 0, smallDrawers: 2, largeDrawers: 0 };
 
   if (normalized === 'LH') return { fixedShelves: 2, adjustableShelves, rods: 1, smallDrawers: 0, largeDrawers: 0 };
   if (normalized === 'DH') return { fixedShelves: 2, adjustableShelves, rods: 2, smallDrawers: 0, largeDrawers: 0 };
@@ -77,9 +80,14 @@ export function buildDetailedReachInParts(modules = [], height = 84) {
 
   if (!modules.length) return [];
 
-  addPart(parts, `VL-14-${towerHeight}-W`, `Left vertical panel 14" x ${towerHeight}"`, 1, 'Outer left side panel.', 'Panels');
-  addPart(parts, `VR-14-${towerHeight}-W`, `Right vertical panel 14" x ${towerHeight}"`, 1, 'Outer right side panel.', 'Panels');
-  addPart(parts, `VD-14-${towerHeight}-W`, `Shared divider panel 14" x ${towerHeight}"`, Math.max(0, modules.length - 1), 'One shared divider at each tower joint.', 'Panels');
+  const pantry = modules.every(module => ['PN', 'PN2D'].includes(getLayoutCode(module, towerHeight)));
+  if (pantry) {
+    addPart(parts, 'VD-14-72-W', 'Pantry divider panel 14" x 72"', modules.length + 1, 'Divider panels on all sides, including outer ends.', 'Panels');
+  } else {
+    addPart(parts, `VL-14-${towerHeight}-W`, `Left vertical panel 14" x ${towerHeight}"`, 1, 'Outer left side panel.', 'Panels');
+    addPart(parts, `VR-14-${towerHeight}-W`, `Right vertical panel 14" x ${towerHeight}"`, 1, 'Outer right side panel.', 'Panels');
+    addPart(parts, `VD-14-${towerHeight}-W`, `Shared divider panel 14" x ${towerHeight}"`, Math.max(0, modules.length - 1), 'One shared divider at each tower joint.', 'Panels');
+  }
 
   let towerCount = 0;
   modules.forEach((module) => {
@@ -90,7 +98,7 @@ export function buildDetailedReachInParts(modules = [], height = 84) {
 
     addPart(parts, `FS-${width}-14-W`, `Fixed shelf ${width}" x 14"`, counts.fixedShelves, code === 'HS' ? `Fixed shelves for ${width}" HS bays: top frame and shelf directly below the hanging section.` : `Fixed shelves for ${width}" bays.`, 'Shelves');
     addPart(parts, `SH-${width}-14-W`, `Adjustable shelf ${width}" x 14"`, counts.adjustableShelves, code === 'HS' ? `Adjustable shelves for ${width}" HS bays: lower shelves including the bottom shelf above the toe kick.` : `Adjustable shelves for ${width}" bays.`, 'Shelves');
-    addPart(parts, `TKK-${width}-5-W`, `Toe-kick kit ${width}" x 5"`, 1, 'Toe-kick kit for this tower bay.', 'Kits');
+    if (!['PN', 'PN2D'].includes(code)) addPart(parts, `TKK-${width}-5-W`, `Toe-kick kit ${width}" x 5"`, 1, 'Toe-kick kit for this tower bay.', 'Kits');
     addPart(parts, `RK-${width}-S`, `Rod kit ${width}"`, counts.rods, 'Complete hanging rod kit with one rod and one pair of rod brackets.', 'Kits');
     addPart(parts, `DRK-${width}-5-13-W`, `Small drawer kit ${width}" x 5" x 13"`, counts.smallDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
     addPart(parts, `DRK-${width}-10-13-W`, `Large drawer kit ${width}" x 10" x 13"`, counts.largeDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
@@ -99,7 +107,7 @@ export function buildDetailedReachInParts(modules = [], height = 84) {
   addPart(parts, 'WLB-S-1', 'Wall bracket kit', towerCount * 2, 'Includes one L-bracket and one closet-connection screw. Wall fastener or anchor is not included; use the appropriate fastener for the wall type. Two kits per tower section.', 'Kits');
   addPart(parts, 'CAMKIT-10-W', 'Camfix and cam-screw kit, 10 pairs', Math.ceil((towerCount * 9) / 10), `${towerCount * 2 * 4} connector pairs required for ${towerCount * 2} fixed shelves, plus ${towerCount} spare pairs (one per tower).`, 'Hardware');
 
-  return buildPickList([...parts.values()], towerCount);
+  return buildPickList([...parts.values()], towerCount, { pantry });
 }
 
 export function buildDetailedWalkInParts(room = {}, runs = {}) {

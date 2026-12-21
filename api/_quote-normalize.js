@@ -13,7 +13,7 @@ const fallbackByCode = {
   S8: 315,
 };
 
-const allowedCodes = new Set([...Object.keys(fallbackByCode), 'FR']);
+const allowedCodes = new Set([...Object.keys(fallbackByCode), 'FR', 'PN', 'PN2D']);
 const allowedWidthsByCode = {
   FR: new Set([18, 24, 30]),
   LH: new Set([18, 24, 30]),
@@ -22,10 +22,14 @@ const allowedWidthsByCode = {
   S3D: new Set([24, 30]),
   H3D: new Set([24, 30]),
   S2D: new Set([24, 30]),
-  S7: new Set([18, 24, 30]),
-  S8: new Set([18, 24, 30]),
+  PN: new Set([18, 21, 24, 30]),
+  PN2D: new Set([24]),
+  S7: new Set([18, 21, 24, 30]),
+  S8: new Set([18, 21, 24, 30]),
 };
 const towerNames = {
+  PN: 'Pantry',
+  PN2D: 'Pantry & 2 Slim Drawers',
   FR: 'Frame Only',
   LH: 'Long Hang',
   DH: 'Double Hang',
@@ -131,8 +135,8 @@ function cleanMaterials(materials) {
 }
 
 function estimateModules(modules) {
-  // Frame Only must use its live Airtable price, never a storage-tower fallback.
-  if (modules.some((module) => module.code === 'FR')) return 0;
+  // Require catalog prices for bays without a matching fallback.
+  if (modules.some((module) => module.width === 21 || !fallbackByCode[module.code])) return 0;
   const groups = new Map();
 
   modules.forEach((module) => {
@@ -180,6 +184,9 @@ export function normalizeQuoteSubmission(rawQuote = {}, { quoteId, submittedAt }
     drawings: cleanDrawings(rawQuote.drawings),
     modules,
     materials: cleanMaterials(rawQuote.materials),
+    invalidShelfWidth: Array.isArray(rawQuote.modules) && rawQuote.modules.some(
+      (module) => Number(module.width) === 21 && !allowedWidthsByCode[cleanText(module.code).toUpperCase()]?.has(21),
+    ),
     extraPartQuantityValidationError: validateQuoteExtraParts(rawQuote),
     estimatedPrice,
     clientEstimatedPrice,
@@ -202,6 +209,7 @@ function validateQuoteExtraParts(quote) {
 }
 
 export function validateNormalizedQuote(quote) {
+  if (quote.invalidShelfWidth) return '21-inch bays are available for shelving only.';
   const quantityError = quote.extraPartQuantityValidationError || validateQuoteExtraParts(quote);
   if (quantityError) return quantityError;
   if (!quote.customer?.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(quote.customer.email)) {

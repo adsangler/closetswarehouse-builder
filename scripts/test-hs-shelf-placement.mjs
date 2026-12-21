@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { buildTowerLayout } from '../src/towerLayout.js';
 import { adjustableShelfCount, shelfTowerFixedShelves } from '../src/shelfCounts.js';
 import { buildDetailedReachInParts, buildDetailedWalkInParts } from '../src/partList.js';
 function extract(source, name) {
@@ -13,9 +14,9 @@ for (const file of ['src/App.jsx', 'src/walkin.jsx']) {
  const name=walk?'buildWalkInTowerLayout':'buildTowerLayout';
  const source=fs.readFileSync(file,'utf8');
  const context=vm.createContext({adjustableShelfCount,shelfTowerFixedShelves,panelThickness:0.75,toeKickHeight:5});
- vm.runInContext(['buildAdjustableShelves','buildDrawers','getDrawerBounds',name].map(n=>extract(source,n)).join('\n'),context);
+ if (walk) vm.runInContext(['buildAdjustableShelves','buildDrawers','getDrawerBounds',name].map(n=>extract(source,n)).join('\n'),context);
  for(const height of [84,96]) for(const width of [18,24,30]) {
-  const layout=walk?context[name](height,'HS'):context[name]({height},{code:'HS',width,bayX:0});
+  const layout=walk?context[name](height,'HS'):buildTowerLayout({height},{code:'HS',width,bayX:0});
   const shelves=[...layout.shelves].sort((a,b)=>a.y-b.y);
   assert.equal(shelves[0].fixed,false);
   assert.equal(shelves.at(-2).fixed,true);

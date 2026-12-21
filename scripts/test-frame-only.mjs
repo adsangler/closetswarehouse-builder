@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
-import { adjustableShelfCount } from '../src/shelfCounts.js';
+import { buildTowerLayout } from '../src/towerLayout.js';
+import { adjustableShelfCount, shelfTowerFixedShelves } from '../src/shelfCounts.js';
 import { buildDetailedReachInParts, buildDetailedWalkInParts } from '../src/partList.js';
 import { normalizeQuoteSubmission, validateNormalizedQuote } from '../api/_quote-normalize.js';
 import { renderPrintablePlan } from '../api/quote-print.js';
@@ -20,14 +21,14 @@ for (const file of ['src/App.jsx', 'src/walkin.jsx']) {
   const product = walk ? 'kitRecordToProduct' : 'kitRecordToDrawing';
   const estimate = walk ? 'calculateWallEstimate' : 'calculateCustomEstimate';
   const widthOptions = walk ? 'getWalkInWidthOptions' : 'getWidthOptions';
-  const context = vm.createContext({ adjustableShelfCount, panelThickness: 0.75, toeKickHeight: 5,
+  const context = vm.createContext({ adjustableShelfCount, shelfTowerFixedShelves, buildTowerLayout, panelThickness: 0.75, toeKickHeight: 5,
     closetDepth: 14, depth: 14, allowedModuleWidths: [18, 24, 30], storefrontBaseUrl: 'https://closetswarehouse.com' });
   for (const name of ['towerCodePattern', 'widthTokenPattern', 'singleTowerWidthTokenMap', 'towerNames']) {
     const match = source.match(new RegExp(`const ${name} = [\\s\\S]*?;`));
     assert.ok(match, name);
     vm.runInContext(match[0], context);
   }
-  const functions = ['buildAdjustableShelves', 'buildDrawers', 'getDrawerBounds', layout,
+  const functions = [...(walk ? ['buildAdjustableShelves', 'buildDrawers', 'getDrawerBounds', layout] : []),
     'normalizeHandle', 'normalizeTowerCode', 'getNominalWidthFromSkuToken', 'parseTowerSku',
     'normalizePrice', 'getShopifyHandle', 'getProductUrl', 'formatTowerTitle', 'buildMatchSignature', product, widthOptions,
     estimate, ...(walk ? ['numberValue', 'getWalkInProductCode', 'getShelfCodeForHeight', 'getLiveWallProductCoverage', 'getRunLength']
@@ -36,7 +37,7 @@ for (const file of ['src/App.jsx', 'src/walkin.jsx']) {
 
   test(`${file}: 18 inch width is available for every non-drawer planner configuration`, () => {
     for (const code of ['LH', 'DH', 'HS', 'SHELF', 'FR']) {
-      assert.deepEqual(Array.from(context[widthOptions](code)), [18, 24, 30], code);
+      assert.deepEqual(Array.from(context[widthOptions](code)), code === 'SHELF' ? [18, 21, 24, 30] : [18, 24, 30], code);
     }
     for (const code of ['S3D', 'H3D', 'S2D']) {
       assert.deepEqual(Array.from(context[widthOptions](code)), [24, 30], code);

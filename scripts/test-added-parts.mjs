@@ -9,6 +9,8 @@ const selections = [
   ['filler84', 0, 'FI-3-84-W'], ['filler96', 0, 'FI-3-96-W'],
   ['bridge', 0, 'BR-12-14-W'],
   ['bridgeKitBracket', 0, 'WLB-S-1'],
+  ['shelf', 21, 'SH-21-14-W'],
+  ['toeKick', 21, 'TKK-21-5-W'],
   ['shelf', 18, 'SH-18-14-W'], ['shelf', 24, 'SH-24-14-W'], ['shelf', 30, 'SH-30-14-W'],
   ['rod', 18, 'RK-18-S'], ['rod', 24, 'RK-24-S'], ['rod', 30, 'RK-30-S'],
   ['shelfPins', 0, 'PIN-20-S'], ['rafix', 0, 'CAMKIT-10-W'],
@@ -21,6 +23,7 @@ test('local planner catalog includes all supported extras and rejects 18-inch dr
   const match = source.match(/function plannerPartsProxy\(env\) \{[\s\S]*?\n\}/);
   assert.ok(match, 'local planner middleware');
   const fixtures = selections.map(([, , sku], index) => ({ id: `part${index}`, fields: { 'Item Code': sku, retail_price: index + 10, shopify_handle: sku.toLowerCase() } }));
+  fixtures.push({ id: 'excludedKick', fields: { 'Item Code': 'TKK-24-5-W', retail_price: 1 } });
   fixtures.push({ id: 'unsupported', fields: { 'Item Code': 'DRK-18-10-13-W', retail_price: 1 } });
   const proxy = vm.runInNewContext(`(${match[0]})`, {
     buildResolvedParts,
@@ -47,6 +50,7 @@ test('every selection in both planners resolves to a catalog entry with its own 
   Object.assign(process.env, env);
   const originalFetch = globalThis.fetch;
   const fixtures = selections.map(([, , sku], index) => ({ id: `part${index}`, fields: { 'Item Code': sku, retail_price: index + 10, shopify_handle: sku.toLowerCase() } }));
+  fixtures.push({ id: 'excludedKick', fields: { 'Item Code': 'TKK-24-5-W', retail_price: 1 } });
   fixtures.push({ id: 'unsupported', fields: { 'Item Code': 'DRK-18-10-13-W', retail_price: 1 } });
   globalThis.fetch = async url => ({ ok: true, json: async () => ({ records: new URL(url).pathname.endsWith('/parts') ? fixtures : [] }) });
   try {
@@ -65,6 +69,7 @@ test('every selection in both planners resolves to a catalog entry with its own 
         assert.equal(resolve(type, width), sku, `${file}: ${type} ${width}`);
         const product = payload.records.find(record => record.sku === resolve(type, width));
         assert.ok(product, sku);
+        if (width === 21) assert.equal(product.shopifyActive, false);
         assert.equal(product.price, index + 10);
         assert.equal(product.shopifyHandle, sku.toLowerCase());
       }

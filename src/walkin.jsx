@@ -226,9 +226,10 @@ const towerNames = {
 };
 
 const towerCodePattern = /^(FR|LH|DH|HS|S3D|3DS|H3D|3DH|S2D|2DS|S7|S8|S9)$/;
-const widthTokenPattern = /^(18|24|30)$/;
+const widthTokenPattern = /^(18|21|24|30)$/;
 const singleTowerWidthTokenMap = {
   20: 18,
+  23: 21,
   26: 24,
   32: 30,
 };
@@ -310,6 +311,7 @@ function getWalkInProductCode(module, height) {
 }
 
 function getWalkInWidthOptions(code) {
+  if (['SHELF', 'S7', 'S8'].includes(code)) return [18, 21, 24, 30];
   return ['S3D', 'H3D', 'S2D'].includes(code) ? [24, 30] : allowedModuleWidths;
 }
 
@@ -361,6 +363,7 @@ function parseTowerSku(sku) {
     const nextToken = configTokens[index + 1];
     const parsedWidth = getNominalWidthFromSkuToken(nextToken);
     const width = parsedWidth || 24;
+    if (width === 21 && !getWalkInWidthOptions(normalizeTowerCode(token)).includes(width)) return null;
 
     if (parsedWidth) {
       index += 1;
@@ -514,7 +517,7 @@ function createModule(code) {
     id: uid(),
     code: config.code,
     label: config.label,
-    width: allowedModuleWidths.includes(config.defaultWidth) ? config.defaultWidth : 24,
+    width: getWalkInWidthOptions(config.code).includes(config.defaultWidth) ? config.defaultWidth : 24,
   };
 }
 
@@ -2984,6 +2987,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
 }
 
 function getExtraPartSku(type, width) {
+  if (type === 'toeKick') return `TKK-${width}-5-W`;
   if (type === 'shelf') return `SH-${width}-14-W`;
   if (type === 'rod') return `RK-${width}-S`;
   if (type === 'filler84') return 'FI-3-84-W';
@@ -2998,7 +3002,8 @@ function getExtraPartSku(type, width) {
 
 function AddPartsCard({ items, onChange, plannedWidths, priceUnlocked }) {
   const options = {
-    shelf: { label: 'Adjustable shelf', widths: [18, 24, 30] },
+    shelf: { label: 'Adjustable shelf', widths: [18, 21, 24, 30] },
+    toeKick: { label: 'Toe kick kit (optional for 72″ towers)', widths: [21] },
     rod: { label: 'Rod kit', widths: [18, 24, 30] },
     filler84: { label: 'Filler panel — 3″ wide × 84″ high', widths: [0] },
     filler96: { label: 'Filler panel — 3″ wide × 96″ high', widths: [0] },
@@ -3047,7 +3052,7 @@ function AddPartsCard({ items, onChange, plannedWidths, priceUnlocked }) {
       sku: product.sku.toUpperCase(),
       name: product.name && product.name.toUpperCase() !== product.sku.toUpperCase() ? product.name : fallbackName,
       price: Number(product.price) || 0,
-      productUrl: getProductUrl(product.shopifyHandle || product.sku),
+      productUrl: product.shopifyActive === false ? '' : getProductUrl(product.shopifyHandle || product.sku),
     });
     const additions = [makeItem(type, selectedProduct, Number(quantity), selected.label)];
     if (bracket) additions.push(makeItem('bridgeKitBracket', bracket, Number(quantity) * bridgeBracketQuantity, 'Wall L-bracket'));
@@ -3216,7 +3221,7 @@ function SummaryPanel({ setRoomName, room, corners, runs, evaluation, pricing, e
                 {wallLabels[summary.wall]}: {summary.match.title} {summary.match.price > 0 ? `- ${money(summary.match.price)}` : ''}
               </a>
             ))}
-            {extraParts.map((item) => (
+            {extraParts.filter(item => item.productUrl).map((item) => (
               <a key={`${item.sku}-${item.width}`} href={item.productUrl} target="_blank" rel="noopener noreferrer" className="rounded border border-brand-orange bg-white px-3 py-2 text-sm font-bold text-brand-orange">
                 Part: {item.name || item.sku} - {money(item.price)}
               </a>

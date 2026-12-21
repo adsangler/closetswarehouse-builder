@@ -3,6 +3,10 @@ const standardCounts = { FR: 1, LH: 1, DH: 1, HS: 3, S3D: 4, H3D: 2, S2D: 4, S7:
 
 export function adjustableShelfCount(code, height) {
   const normalized = String(code).toUpperCase();
+  if (['PN', 'PN2D'].includes(normalized)) {
+    if (Number(height) !== 72) throw new Error('Pantry towers require 72-inch height');
+    return 2;
+  }
   const base = standardCounts[normalized];
   if (base == null) throw new Error(`Unknown tower configuration: ${code}`);
   const resolvedHeight = Number(height || (['S8', 'S9'].includes(normalized) ? 96 : 84));

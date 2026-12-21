@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows, Edges, OrbitControls, RoundedBox } from '@react-three/drei';
 import { Pathtracer } from '@react-three/gpu-pathtracer';
-import { ACESFilmicToneMapping, PCFSoftShadowMap, SRGBColorSpace } from 'three';
+import { ACESFilmicToneMapping, PCFSoftShadowMap, SRGBColorSpace, Shape } from 'three';
 import { getPlannerContact, hasPlannerContact, rememberPlannerContact } from './contactSession';
 import { reportUserVisibleError } from './userErrorLog';
 
@@ -146,6 +146,8 @@ const photoDrawerMaterial = {
 };
 
 const towerNames = {
+  PN2D: 'Pantry & 2 Slim Drawers',
+  PN: 'Pantry',
   FR: 'Frame Only',
   LH: 'Long Hang',
   DH: 'Double Hang',
@@ -159,6 +161,8 @@ const towerNames = {
 };
 
 const plannerConfigs = [
+  { code: 'PN2D', title: 'Pantry + 2 Slim Drawers', note: '72-inch height, 24-inch bay, two included slim drawers' },
+  { code: 'PN', title: 'Pantry', note: '72-inch height, two fixed and two adjustable shelves' },
   { code: 'LH', title: 'Long Hang', note: 'Dresses, coats, long hanging' },
   { code: 'DH', title: 'Double Hang', note: 'Two rods for shirts and pants' },
   { code: 'HS', title: 'Hang + Shelves', note: 'Hanging with lower shelves' },
@@ -175,10 +179,11 @@ const reachInDoorTypes = [
   { value: 'sliding', label: 'Sliding' },
 ];
 
-const towerCodePattern = /^(FR|LH|DH|HS|S3D|3DS|H3D|3DH|S2D|2DS|S7|S8|S9)$/;
-const widthTokenPattern = /^(18|24|30)$/;
+const towerCodePattern = /^(PN2D|PN|FR|LH|DH|HS|S3D|3DS|H3D|3DH|S2D|2DS|S7|S8|S9)$/;
+const widthTokenPattern = /^(18|21|24|30)$/;
 const singleTowerWidthTokenMap = {
   20: 18,
+  23: 21,
   26: 24,
   32: 30,
 };
@@ -230,6 +235,8 @@ function getPlannerCode(configCode, height) {
 }
 
 function getWidthOptions(configCode) {
+  if (['SHELF', 'S7', 'S8', 'PN'].includes(configCode)) return [18, 21, 24, 30];
+  if (configCode === 'PN2D') return [24];
   return ['S3D', 'H3D', 'S2D'].includes(configCode) ? [24, 30] : [18, 24, 30];
 }
 
@@ -330,6 +337,7 @@ function parseTowerSku(sku) {
     const nextToken = configTokens[index + 1];
     const parsedWidth = getNominalWidthFromSkuToken(nextToken);
     const width = parsedWidth || 24;
+    if (width === 21 && !getWidthOptions(normalizeTowerCode(token)).includes(width)) return null;
 
     if (parsedWidth) {
       index += 1;
@@ -385,7 +393,7 @@ function kitHandleToDrawing(handle) {
     return null;
   }
 
-  const height = sku.includes('-96-') ? 96 : 84;
+  const height = sku.includes('-72-') ? 72 : sku.includes('-96-') ? 96 : 84;
   const assembledWidth = getAssembledWidth(towerSpecs);
 
   return {
@@ -749,6 +757,25 @@ function BoxPart({ position, scale, material = panelMaterial, edge = true, bevel
 }
 
 function VerticalPanel({ drawing, atX, photoMode = false }) {
+  const pantry = drawing.towers.every(tower => ['PN', 'PN2D'].includes(tower.code));
+  const pantryProfile = useMemo(() => {
+    const shape = new Shape();
+    shape.moveTo(-depth / 2 + 1, 0);
+    shape.lineTo(depth / 2, 0);
+    shape.lineTo(depth / 2, drawing.height);
+    shape.lineTo(-depth / 2, drawing.height);
+    shape.lineTo(-depth / 2, 5);
+    shape.lineTo(-depth / 2 + 1, 5);
+    shape.closePath();
+    return shape;
+  }, [drawing.height]);
+  if (pantry) return (
+    <mesh position={[atX + panelThickness - drawing.sceneCenterX, 0, 0]} rotation={[0, -Math.PI / 2, 0]} castShadow receiveShadow>
+      <extrudeGeometry args={[pantryProfile, { depth: panelThickness, bevelEnabled: false }]} />
+      <PartMaterial material={photoMode ? photoPanelMaterial : panelMaterial} physical={photoMode} />
+      {!photoMode && <Edges />}
+    </mesh>
+  );
   return (
     <BoxPart
       position={[atX + panelThickness / 2 - drawing.sceneCenterX, drawing.height / 2, 0]}
@@ -780,7 +807,7 @@ function ToeKick({ drawing, photoMode = false }) {
 
   return (
     <>
-      {drawing.towers.map((tower) => {
+      {drawing.towers.filter(tower => !['PN', 'PN2D'].includes(tower.code)).map((tower) => {
         const towerCenterX = tower.bayX + tower.width / 2 - drawing.sceneCenterX;
 
         return (
@@ -1452,16 +1479,16 @@ function TechnicalDrawing({ drawing }) {
         {drawing.handle}
       </text>
 
-      <rect
+      {!drawing.towers.every(tower => ['PN', 'PN2D'].includes(tower.code)) && <rect
         x={toX(0)}
         y={toY(toeKickHeight)}
         width={inch(drawing.assembledWidth)}
         height={inch(toeKickHeight)}
         className="fill-stone-200 stroke-stone-500"
-      />
+      />}
 
       {drawing.panelXs.map((atX, index) => (
-        <Panel key={`drawing-panel-${index}-${atX}`} atX={atX} label={index === 0 ? 'VL' : index === drawing.panelXs.length - 1 ? 'VR' : 'VD shared'} />
+        <Panel key={`drawing-panel-${index}-${atX}`} atX={atX} label={drawing.towers.every(tower => ['PN', 'PN2D'].includes(tower.code)) ? 'VD' : index === 0 ? 'VL' : index === drawing.panelXs.length - 1 ? 'VR' : 'VD shared'} />
       ))}
 
       {layouts.map(({ tower, layout }) => (
@@ -1581,8 +1608,8 @@ function AppModeToggle({ appMode, onChange }) {
 
 function HeightSelector({ height, onChange }) {
   return (
-    <div className="grid grid-cols-2 gap-1.5">
-      {[84, 96].map((option) => (
+    <div className="grid grid-cols-3 gap-1.5">
+      {[72, 84, 96].map((option) => (
         <button
           key={option}
           type="button"
@@ -1604,7 +1631,7 @@ function ModulePalette({ height, onAdd, productCatalog, isCatalogReady }) {
 
   return (
     <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-      {plannerConfigs.map((config) => {
+      {plannerConfigs.filter(config => (Number(height) === 72) === (['PN', 'PN2D'].includes(config.code))).map((config) => {
         const code = getPlannerCode(config.code, height);
         const widthOptions = getWidthOptions(config.code);
         const selectedWidth = widthOptions.includes(Number(selectedWidths[config.code])) ? Number(selectedWidths[config.code]) : widthOptions[0];
@@ -2508,6 +2535,7 @@ function getReachInValidationMessages(planDetails) {
 }
 
 function getExtraPartSku(type, width) {
+  if (type === 'toeKick') return `TKK-${width}-5-W`;
   if (type === 'shelf') return `SH-${width}-14-W`;
   if (type === 'rod') return `RK-${width}-S`;
   if (type === 'filler84') return 'FI-3-84-W';
@@ -2522,7 +2550,8 @@ function getExtraPartSku(type, width) {
 
 function AddPartsCard({ items, onChange, plannedWidths }) {
   const options = {
-    shelf: { label: 'Adjustable shelf', widths: [18, 24, 30] },
+    shelf: { label: 'Adjustable shelf', widths: [18, 21, 24, 30] },
+    toeKick: { label: 'Toe kick kit (optional for 72″ towers)', widths: [21] },
     rod: { label: 'Rod kit', widths: [18, 24, 30] },
     filler84: { label: 'Filler panel — 3″ wide × 84″ high', widths: [0] },
     filler96: { label: 'Filler panel — 3″ wide × 96″ high', widths: [0] },
@@ -2570,7 +2599,7 @@ function AddPartsCard({ items, onChange, plannedWidths }) {
       sku: product.sku.toUpperCase(),
       name: product.name && product.name.toUpperCase() !== product.sku.toUpperCase() ? product.name : fallbackName,
       price: Number(product.price) || 0,
-      productUrl: getProductUrl(product.shopifyHandle || product.sku),
+      productUrl: product.shopifyActive === false ? '' : getProductUrl(product.shopifyHandle || product.sku),
     });
     const additions = [makeItem(type, selectedProduct, Number(quantity), selected.label)];
     if (bracket) additions.push(makeItem('bridgeKitBracket', bracket, Number(quantity) * bridgeBracketQuantity, 'Wall L-bracket'));
@@ -2784,7 +2813,7 @@ function MatchPanel({ setRoomName, evaluation, modules, planDetails, extraParts,
               {extraParts.map((item) => (
                 <div key={`${item.sku}-${item.width}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-orange-200 bg-white p-2 text-sm">
                   <span className="font-semibold text-stone-700">{item.name || item.sku} · Qty {item.quantity} · {money(item.price * item.quantity)}</span>
-                  <a href={item.productUrl} target="_blank" rel="noopener noreferrer" className="rounded border border-brand-orange bg-white px-3 py-1.5 font-bold text-brand-orange">Buy separately</a>
+                  {item.productUrl && <a href={item.productUrl} target="_blank" rel="noopener noreferrer" className="rounded border border-brand-orange bg-white px-3 py-1.5 font-bold text-brand-orange">Buy separately</a>}
                 </div>
               ))}
             </div>
@@ -2837,7 +2866,7 @@ function MatchPanel({ setRoomName, evaluation, modules, planDetails, extraParts,
             {extraParts.map((item) => (
               <div key={`${item.sku}-${item.width}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-orange-200 bg-white p-2 text-sm">
                 <span className="font-semibold text-stone-700">{item.name || item.sku} · Qty {item.quantity} · {money(item.price * item.quantity)}</span>
-                <a href={item.productUrl} target="_blank" rel="noopener noreferrer" className="rounded border border-brand-orange bg-white px-3 py-1.5 font-bold text-brand-orange">Buy separately</a>
+                {item.productUrl && <a href={item.productUrl} target="_blank" rel="noopener noreferrer" className="rounded border border-brand-orange bg-white px-3 py-1.5 font-bold text-brand-orange">Buy separately</a>}
               </div>
             ))}
           </div>
@@ -4042,10 +4071,18 @@ export default function App({ internalRenderer = false }) {
     setPlannerHeight(height);
     setPlannerModules((currentModules) =>
       currentModules.map((module) => {
-        const code = getPlannerCode(module.configCode, height);
+        const current = module.configCode || (['S7', 'S8'].includes(module.code) ? 'SHELF' : module.code);
+        const pantry = ['PN', 'PN2D'].includes(current);
+        const previous = pantry ? module.previousConfig : current;
+        const configCode = Number(height) === 72
+          ? (current === 'PN2D' ? 'PN2D' : 'PN')
+          : previous && getWidthOptions(previous).includes(Number(module.width)) ? previous : 'SHELF';
+        const code = getPlannerCode(configCode, height);
 
         return {
           ...module,
+          previousConfig: Number(height) === 72 ? previous : undefined,
+          configCode,
           code,
           label: `${towerNames[code] || code} ${module.width}"`,
         };

@@ -95,6 +95,7 @@ test('the Shopify listener trusts only its planner iframe and supplies clean eve
   const frame = { postMessage() {} };
   let listener;
   vm.runInNewContext(bridge, {
+    URLSearchParams,
     window: {
       location: new URL('https://closetswarehouse.com/pages/walk-in-closet-design-tool?private=123'),
       gtag: (...args) => calls.push(args),
