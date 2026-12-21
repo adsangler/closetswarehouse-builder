@@ -1,3 +1,4 @@
+import { pantryLayout } from './pantry.js';
 import { adjustableShelfCount, shelfTowerFixedShelves } from './shelfCounts.js';
 
 const panelThickness = 0.75;
@@ -38,6 +39,10 @@ function getDrawerBounds(drawers) {
 }
 
 export function buildTowerLayout(drawing, tower) {
+  if (tower.code === 'PN' && drawing.height === 72 && tower.pantry) {
+    const layout = pantryLayout(tower.pantry, tower.width);
+    if (layout) return layout;
+  }
   const topShelf = drawing.height - panelThickness;
   const bottomShelf = toeKickHeight;
   const standardHeightTopShelf = 84 - panelThickness;

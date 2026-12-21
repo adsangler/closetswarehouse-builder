@@ -1,3 +1,5 @@
+import { PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { fitPantry, emptyPantry, pantryLayout } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { walkInEstimate, wallPricesFromSummaries } from './wallPrices.js';
 import { getWallAlignment, getAlignedStart } from './wallAlignment.js';
@@ -227,7 +229,7 @@ const towerNames = {
   S9: '8-Shelf',
 };
 
-const towerCodePattern = /^(PN|FR|LH|DH|HS|S3D|3DS|H3D|3DH|S2D|2DS|S7|S8|S9)$/;
+const towerCodePattern = /^(PN2D|PN|FR|LH|DH|HS|S3D|3DS|H3D|3DH|S2D|2DS|S7|S8|S9)$/;
 const widthTokenPattern = /^(18|21|24|30)$/;
 const singleTowerWidthTokenMap = {
   20: 18,
@@ -561,7 +563,7 @@ function getRunStarts(room, corners, runs) {
 }
 
 function isDrawerTower(module) {
-  return ['S3D', 'H3D', 'S2D'].includes(module.code);
+  return ['S3D', 'H3D', 'S2D'].includes(module.code) || (module.code === 'PN' && Boolean(module.pantry?.drawers?.length));
 }
 
 function rangesOverlap(start, end, zoneStart, zoneEnd) {
@@ -1334,7 +1336,7 @@ function TowerConfigIcon({ code, compact = false }) {
   );
 }
 
-function WallRunEditor({ wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, grayBefore = 0, grayAfter = 0, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
+function WallRunEditor({ onPantry, wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, grayBefore = 0, grayAfter = 0, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
   const moveLabels =
     wall === 'back'
       ? { previous: '<', next: '>', previousTitle: 'Move left', nextTitle: 'Move right' }
@@ -1382,6 +1384,7 @@ function WallRunEditor({ wall, alignment, onAlign, wallHeight, usableLength, raw
         </div>
       )}
 
+      {wallHeight===72 ? <PantryEditor modules={modules} space={availableLength} create={newWalkPantry} onChange={onPantry} /> : <>
       <div className={wallHeight === 72 ? 'mb-3 rounded border border-orange-200 bg-orange-50 p-2' : 'mb-3 grid grid-cols-4 gap-2 rounded border border-orange-200 bg-orange-50 p-2 sm:grid-cols-7'}>
         {(wallHeight === 72 ? [pantryConfig] : moduleConfigs).map((config) => (
           <button
@@ -1524,6 +1527,7 @@ function WallRunEditor({ wall, alignment, onAlign, wallHeight, usableLength, raw
           <div className="text-sm font-bold text-stone-950">{graySpaceLength > 0 ? formatInches(graySpaceLength) : formatInches(wallHeight)}</div>
         </div>
       </div>
+      </>}
     </section>
   );
 }
@@ -1582,7 +1586,11 @@ function getDrawerBounds(drawers) {
   );
 }
 
-function buildWalkInTowerLayout(height, code) {
+function buildWalkInTowerLayout(height, code, module) {
+  if (height===72 && code==='PN' && module?.pantry) {
+    const layout = pantryLayout(module.pantry,module.width);
+    if (layout) return layout;
+  }
   const topShelf = height - panelThickness;
   const bottomShelf = toeKickHeight;
   const standardHeightTopShelf = 84 - panelThickness;
@@ -1747,7 +1755,7 @@ function WalkInFrontViews({ room, runs, wallPrices }) {
           ))}
           {segments.map((segment, segmentIndex) => {
             const code = getWalkInLayoutCode(segment.module, height);
-            const layout = buildWalkInTowerLayout(height, code);
+            const layout = buildWalkInTowerLayout(height, code, segment.module);
 
             return (
               <g key={segment.module.id || `${wall}-segment-${segmentIndex}`}>
@@ -2042,7 +2050,7 @@ function WalkInPanel({ x, height, material }) {
 function WalkInModule3D({ module, height }) {
   const code = getWalkInLayoutCode(module, height);
   const width = numberValue(module.width);
-  const layout = buildWalkInTowerLayout(height, code);
+  const layout = buildWalkInTowerLayout(height, code, module);
   const panelMaterial = { color: '#fffdf7', roughness: 0.68, metalness: 0 };
   const edgeMaterial = { color: '#f4f1e9', roughness: 0.78, metalness: 0 };
   const drawerMaterial = { color: '#f8f7f1', roughness: 0.74, metalness: 0 };
@@ -2344,7 +2352,7 @@ function WalkIn3DPreview({ room, runs, corners, evaluation, compact = false, thu
     const detailStroke = '#8b6b55';
     const hardwareStroke = '#77716a';
     const code = getWalkInLayoutCode(module, actualHeight);
-    const layout = buildWalkInTowerLayout(actualHeight, code);
+    const layout = buildWalkInTowerLayout(actualHeight, code, module);
     const toDisplayY = (value) => (value / actualHeight) * height;
     const facePoint = (u, z) => {
       if (wall === 'left') {
@@ -2728,7 +2736,7 @@ function AddedPartsSection({ items, plannedWidths }) {
       <h2 className="text-lg font-bold text-stone-950">Added Parts</h2>
       <p className="mt-1 text-sm font-semibold text-stone-600">Loose parts selected in addition to the closet kit.</p>
       <div className="mt-3 grid gap-2">
-        {items.map((item) => <div key={`${item.sku}-${item.width}`} className="rounded border border-orange-200 bg-white px-3 py-2 text-sm">
+        {items.map((item) => <div key={`${item.sku}-${item.width}-${Boolean(item.pantryAuto)}`} className="rounded border border-orange-200 bg-white px-3 py-2 text-sm">
           <div className="flex flex-wrap justify-between gap-2"><span className="font-bold text-stone-950">{item.name || item.sku}{item.width ? ` · ${item.width}\"` : ''}</span><span className="font-bold text-stone-950">Qty {item.quantity} · {money(item.price * item.quantity)}</span></div>
           <div className="mt-1 text-xs font-semibold text-stone-600">{item.sku} · {money(item.price)} each</div>
           {item.width > 0 && !plannedWidths.includes(Number(item.width)) && <div className="mt-2 text-xs font-bold text-amber-800">Warning: no matching {item.width}&quot; tower bay exists in this plan.</div>}
@@ -2787,7 +2795,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
     return quoteId ? { state: 'success', message: '', quoteId } : { state: 'idle', message: '', quoteId: '' };
   });
   const parts = useMemo(() => buildDetailedWalkInParts(room, runs), [room, runs]);
-  const addedPartRows = useMemo(() => extraParts.map((item) => ({ category: 'Added Parts', sku: item.sku, name: item.name || item.sku, quantity: item.quantity, details: `${item.width ? `${item.width}\" selection · ` : ''}${money(item.price)} each · ${money(item.price * item.quantity)} total` })), [extraParts]);
+  const addedPartRows = useMemo(() => extraParts.filter(item=>!item.pantryAuto).map((item) => ({ category: 'Added Parts', sku: item.sku, name: item.name || item.sku, quantity: item.quantity, details: `${item.width ? `${item.width}\" selection · ` : ''}${money(item.price)} each · ${money(item.price * item.quantity)} total` })), [extraParts]);
   const plannedWidths = useMemo(() => [...new Set(Object.values(runs).flat().map((module) => Number(module.width)))], [runs]);
   const planUrl = useMemo(() => buildWalkInPlanUrl(room, corners, runs, extraParts), [room, corners, runs, extraParts]);
   const catalogMessages = pricing.catalogWarnings || [];
@@ -2825,6 +2833,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
           wall,
           index,
           code: getWalkInProductCode(module, getWallHeight(room, wall)),
+          ...(module.code==='PN' && module.pantry ? {pantry:module.pantry} : {}),
           width: module.width,
           label: module.label,
         })),
@@ -2842,7 +2851,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
           room,
           corners,
           runs,
-          materials: [...parts.map(({ category, sku, name, quantity, details }) => ({ category, sku, name, quantity, details })), ...extraParts.map((item) => ({ category: 'Added parts', sku: item.sku, name: item.name, quantity: item.quantity, details: `${item.width ? `${item.width}\" · ` : ''}${money(item.price)} each` }))],
+          materials: [...parts.map(({ category, sku, name, quantity, details }) => ({ category, sku, name, quantity, details })), ...extraParts.filter(item=>!item.pantryAuto).map((item) => ({ category: 'Added parts', sku: item.sku, name: item.name, quantity: item.quantity, details: `${item.width ? `${item.width}\" · ` : ''}${money(item.price)} each` }))],
           extraParts,
           drawings: savedDrawings,
           modules,
@@ -3134,7 +3143,7 @@ function AddPartsCard({ items, onChange, plannedWidths, priceUnlocked }) {
   );
 }
 
-function SummaryPanel({ setRoomName, room, corners, runs, evaluation, pricing, extraParts, setExtraParts, isCatalogReady }) {
+function SummaryPanel({ manualParts, setRoomName, room, corners, runs, evaluation, pricing, extraParts, setExtraParts, isCatalogReady }) {
   const [customer, setCustomer] = useState(getPlannerContact);
   const [hasKnownContact, setHasKnownContact] = useState(hasPlannerContact);
   const [priceUnlocked, setPriceUnlocked] = useState(false);
@@ -3174,6 +3183,7 @@ function SummaryPanel({ setRoomName, room, corners, runs, evaluation, pricing, e
           wall,
           index,
           code: getWalkInProductCode(module, getWallHeight(room, wall)),
+          ...(module.code==='PN' && module.pantry ? {pantry:module.pantry} : {}),
           width: module.width,
           label: module.label,
         })),
@@ -3191,7 +3201,7 @@ function SummaryPanel({ setRoomName, room, corners, runs, evaluation, pricing, e
           room,
           corners,
           runs,
-          materials: [...materials, ...extraParts.map((item) => ({ category: 'Added parts', sku: item.sku, name: item.name, quantity: item.quantity, details: `${item.width ? `${item.width}\" · ` : ''}${money(item.price)} each` }))],
+          materials: [...materials, ...extraParts.filter(item=>!item.pantryAuto).map((item) => ({ category: 'Added parts', sku: item.sku, name: item.name, quantity: item.quantity, details: `${item.width ? `${item.width}\" · ` : ''}${money(item.price)} each` }))],
           extraParts,
           modules,
           estimatedPrice: pricing.estimatedPrice,
@@ -3244,7 +3254,7 @@ function SummaryPanel({ setRoomName, room, corners, runs, evaluation, pricing, e
               </a>
             ))}
             {extraParts.filter(item => item.productUrl).map((item) => (
-              <a key={`${item.sku}-${item.width}`} href={item.productUrl} target="_blank" rel="noopener noreferrer" className="rounded border border-brand-orange bg-white px-3 py-2 text-sm font-bold text-brand-orange">
+              <a key={`${item.sku}-${item.width}-${Boolean(item.pantryAuto)}`} href={item.productUrl} target="_blank" rel="noopener noreferrer" className="rounded border border-brand-orange bg-white px-3 py-2 text-sm font-bold text-brand-orange">
                 Part: {item.name || item.sku} - {money(item.price)}
               </a>
             ))}
@@ -3295,7 +3305,7 @@ function SummaryPanel({ setRoomName, room, corners, runs, evaluation, pricing, e
 
         </div>
       )}
-      <AddPartsCard items={extraParts} onChange={setExtraParts} plannedWidths={[...new Set(Object.values(runs).flat().map((module) => Number(module.width)))]} priceUnlocked={priceUnlocked} />
+      <AddPartsCard items={manualParts} onChange={setExtraParts} plannedWidths={[...new Set(Object.values(runs).flat().map((module) => Number(module.width)))]} priceUnlocked={priceUnlocked} />
       {!priceUnlocked && (
         <form className="mt-3 rounded border border-stone-200 bg-white p-3" onSubmit={submitForVerification}>
           <h3 className="text-sm font-bold text-stone-950">Save your plan and see the price</h3>
@@ -3321,6 +3331,10 @@ function modulesForHeight(modules, height) {
     }
     return module;
   });
+}
+
+function newWalkPantry(width) {
+  return {...createModule('PN'),width,pantry:emptyPantry()};
 }
 
 function WalkInPlanner() {
@@ -3360,7 +3374,8 @@ function WalkInPlanner() {
     rightReturn: Boolean(requestedPlan?.runs?.rightReturn?.length),
   });
   const [productCatalog, setProductCatalog] = useState([]);
-  const [extraParts, setExtraParts] = useState(() => Array.isArray(requestedPlan?.extraParts) ? requestedPlan.extraParts : []);
+  const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedPlan?.extraParts) ? requestedPlan.extraParts.filter(item=>!item.pantryAuto) : []);
+  const {extraParts, pantryReady} = usePantryParts(useMemo(()=>Object.values(runs).flat(),[runs]),manualParts);
   const [catalogReady, setCatalogReady] = useState(false);
   const evaluation = useMemo(() => evaluatePlan(room, corners, runs), [room, corners, runs]);
   const roomEvaluation = useMemo(() => evaluateRoomStep(room), [room]);
@@ -3401,13 +3416,14 @@ function WalkInPlanner() {
     });
     const configuredWalls = wallSummaries.filter((summary) => summary.modules.length > 0);
     const allConfiguredWallsMatched = configuredWalls.length > 0 && configuredWalls.every((summary) => summary.match?.productUrl);
-    const catalogSupported = wallSummaries.every((summary) => summary.supported);
+    const catalogSupported = pantryReady && wallSummaries.every((summary) => summary.supported);
     const catalogWarnings =
       catalogReady && !catalogSupported
         ? wallSummaries.flatMap((summary) =>
             summary.missingProducts.map((moduleName) => `${wallLabels[summary.wall]} ${moduleName} is not available for online quoting yet.`),
           )
         : [];
+    if (!pantryReady) catalogWarnings.push('Checking pantry part prices. If unavailable, refresh before saving.');
     const basePrice = wallSummaries.reduce((total, summary) => total + (summary.match?.price || summary.estimate || 0), 0);
     const extraPartsPrice = extraParts.reduce((total, item) => total + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
     const estimatedPrice = catalogSupported ? Number((basePrice + extraPartsPrice).toFixed(2)) : 0;
@@ -3422,7 +3438,7 @@ function WalkInPlanner() {
       extraPartsPrice,
       signature: wallSummaries.map((summary) => `${summary.wall}:${summary.signature || 'empty'}`).join('|'),
     };
-  }, [catalogReady, extraParts, productCatalog, productBySignature, room, runs]);
+  }, [pantryReady, catalogReady, extraParts, productCatalog, productBySignature, room, runs]);
 
   useEffect(() => {
     let cancelled = false;
@@ -3550,6 +3566,16 @@ function WalkInPlanner() {
         roomEvaluation={roomEvaluation}
         onContinue={() => {
           trackPlannerEvent('reach_configration');
+          setRuns(current=>{
+            const next={...current};
+            const usable=getUsableLengths(room,corners);
+            for(const wall of planWalls){
+              if(getWallHeight(room,wall)!==72 || (wall.endsWith('Return') && !enabledWalls[wall])) continue;
+              if(!current[wall].length) next[wall]=fitPantry(usable[wall]).map(newWalkPantry);
+              else next[wall]=current[wall].map(m=>m.code==='PN'||m.pantry?m:{...m,pantry:emptyPantry()});
+            }
+            return next;
+          });
           setRoomCaptured(true);
           window.requestAnimationFrame(() => {
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3635,10 +3661,11 @@ function WalkInPlanner() {
               )}
             </div>
             <div className="grid gap-3">
-              {planWalls.map((wall) => (
+              {planWalls.filter(wall=>!wall.endsWith("Return") || enabledWalls[wall]).map((wall) => (
                 <WallRunEditor
                   key={wall}
                   wall={wall}
+                  onPantry={next=>setRuns(current=>({...current,[wall]:next}))}
                   wallHeight={getWallHeight(room, wall)}
                   alignment={getWallAlignment(room, wall)}
                   onAlign={(side) => setRoom((current) => ({
@@ -3676,7 +3703,7 @@ function WalkInPlanner() {
           <div className="space-y-3">
             <WallRunsSummary room={room} evaluation={evaluation} />
             <ValidationPanel evaluation={evaluation} />
-            <SummaryPanel setRoomName={setRoomName} room={room} corners={corners} runs={runs} evaluation={evaluation} pricing={pricing} extraParts={extraParts} setExtraParts={setExtraParts} isCatalogReady={catalogReady} />
+            <SummaryPanel manualParts={manualParts} setRoomName={setRoomName} room={room} corners={corners} runs={runs} evaluation={evaluation} pricing={pricing} extraParts={extraParts} setExtraParts={setExtraParts} isCatalogReady={catalogReady} />
           </div>
         </aside>
       </section>

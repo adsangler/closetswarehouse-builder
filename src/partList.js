@@ -1,3 +1,4 @@
+import { pantryLayout } from './pantry.js';
 import { adjustableShelfCount } from './shelfCounts.js';
 import { buildPickList } from './pickList.js';
 
@@ -60,9 +61,13 @@ function addPart(parts, sku, name, quantity = 1, details = '', category = 'Parts
   });
 }
 
-export function getTowerPartCounts(code, height = 84) {
+export function getTowerPartCounts(code, height = 84, pantry, width) {
   const normalized = getLayoutCode({ code }, height);
   const adjustableShelves = adjustableShelfCount(normalized, height);
+  if (normalized === 'PN' && pantryLayout(pantry,width)) {
+    return { fixedShelves:2, adjustableShelves:Math.max(2,pantry.shelves), rods:0,
+      smallDrawers:pantry.drawers.filter(h=>h===6).length, largeDrawers:pantry.drawers.filter(h=>h===10).length };
+  }
   if (normalized === 'PN2D') return { fixedShelves: 2, adjustableShelves, rods: 0, smallDrawers: 2, largeDrawers: 0 };
 
   if (normalized === 'LH') return { fixedShelves: 2, adjustableShelves, rods: 1, smallDrawers: 0, largeDrawers: 0 };
@@ -94,14 +99,14 @@ export function buildDetailedReachInParts(modules = [], height = 84) {
   modules.forEach((module) => {
     const code = getLayoutCode(module, towerHeight);
     const width = numberValue(module.width);
-    const counts = getTowerPartCounts(code, towerHeight);
+    const counts = getTowerPartCounts(code, towerHeight, module.pantry, width);
     towerCount += 1;
 
     addPart(parts, `FS-${width}-14-W`, `Fixed shelf ${width}" x 14"`, counts.fixedShelves, code === 'HS' ? `Fixed shelves for ${width}" HS bays: top frame and shelf directly below the hanging section.` : `Fixed shelves for ${width}" bays.`, 'Shelves');
     addPart(parts, `SH-${width}-14-W`, `Adjustable shelf ${width}" x 14"`, counts.adjustableShelves, code === 'HS' ? `Adjustable shelves for ${width}" HS bays: lower shelves including the bottom shelf above the toe kick.` : `Adjustable shelves for ${width}" bays.`, 'Shelves');
     if (!['PN', 'PN2D'].includes(code)) addPart(parts, `TKK-${width}-5-W`, `Toe-kick kit ${width}" x 5"`, 1, 'Toe-kick kit for this tower bay.', 'Kits');
     addPart(parts, `RK-${width}-S`, `Rod kit ${width}"`, counts.rods, 'Complete hanging rod kit with one rod and one pair of rod brackets.', 'Kits');
-    addPart(parts, `DRK-${width}-5-13-W`, `Small drawer kit ${width}" x 5" x 13"`, counts.smallDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
+    addPart(parts, `DRK-${width}-5-13-W`, code === "PN" ? `Slim drawer kit ${width}" x 6" x 13"` : `Small drawer kit ${width}" x 5" x 13"`, counts.smallDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
     addPart(parts, `DRK-${width}-10-13-W`, `Large drawer kit ${width}" x 10" x 13"`, counts.largeDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
   });
 
@@ -137,13 +142,13 @@ export function buildDetailedWalkInParts(room = {}, runs = {}) {
     modules.forEach((module) => {
       const code = getLayoutCode(module, towerHeight);
       const width = numberValue(module.width);
-      const counts = getTowerPartCounts(code, towerHeight);
+      const counts = getTowerPartCounts(code, towerHeight, module.pantry, width);
 
       addPart(parts, `FS-${width}-14-W`, `Fixed shelf ${width}" x 14"`, counts.fixedShelves, code === 'HS' ? `Fixed shelves for ${width}" HS bays: top frame and shelf directly below the hanging section.` : `Fixed shelves for ${width}" bays.`, 'Shelves');
       addPart(parts, `SH-${width}-14-W`, `Adjustable shelf ${width}" x 14"`, counts.adjustableShelves, code === 'HS' ? `Adjustable shelves for ${width}" HS bays: lower shelves including the bottom shelf above the toe kick.` : `Adjustable shelves for ${width}" bays.`, 'Shelves');
       if (towerHeight !== 72) addPart(parts, `TKK-${width}-5-W`, `Toe-kick kit ${width}" x 5"`, 1, `Toe-kick kit for the ${wallLabels[wall].toLowerCase()} run.`, 'Kits');
       addPart(parts, `RK-${width}-S`, `Rod kit ${width}"`, counts.rods, `${wallLabels[wall]} complete hanging rod kit with one rod and one pair of rod brackets.`, 'Kits');
-      addPart(parts, `DRK-${width}-5-13-W`, `Small drawer kit ${width}" x 5" x 13"`, counts.smallDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
+      addPart(parts, `DRK-${width}-5-13-W`, code === "PN" ? `Slim drawer kit ${width}" x 6" x 13"` : `Small drawer kit ${width}" x 5" x 13"`, counts.smallDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
       addPart(parts, `DRK-${width}-10-13-W`, `Large drawer kit ${width}" x 10" x 13"`, counts.largeDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
     });
   });

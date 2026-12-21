@@ -34,6 +34,11 @@ for (const walk of [false, true]) {
     vm.runInContext(source.slice(start, source.indexOf('\n}', start) + 2), ctx);
   }
 
+  test(file + ': drawer combination never replaces the single 24-inch pantry price', () => {
+    const pair=ctx.parseTowerSku('PN2D-24-PN-24-51-72-14-W');
+    assert.deepEqual(Array.from(pair,t=>t.code),['PN2D','PN']);
+  });
+
   test(file + ': 21 is shelf-only for selections and catalog records', () => {
     for (const code of excluded) {
       assert.ok(!ctx[options](code).includes(21), code);

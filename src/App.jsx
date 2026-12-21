@@ -1,3 +1,5 @@
+import { PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { fitPantry, emptyPantry } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { getReachInStart } from './wallAlignment.js';
 import { startPlanSnapshot } from './planSnapshot.js';
@@ -621,6 +623,7 @@ function createDrawing(baseDrawing) {
 function createPlannerDrawing(height, modules) {
   const towerSpecs = modules.map((module) => ({
     code: module.code,
+    ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
     width: module.width,
     label: module.label,
   }));
@@ -1539,7 +1542,7 @@ function TechnicalDrawing({ drawing }) {
       </text>
 
       <Dimension y={drawing.height - panelThickness} label="top shelf" />
-      <Dimension y={toeKickHeight} label="bottom shelf" />
+      {drawing.towers.some(t=>t.pantry) ? <Dimension y={36} label="middle shelf" /> : <Dimension y={toeKickHeight} label="bottom shelf" />}
     </svg>
   );
 }
@@ -2294,7 +2297,7 @@ function AddedPartsSection({ items, plannedWidths }) {
       <h2 className="text-lg font-bold text-stone-950">Added Parts</h2>
       <p className="mt-1 text-sm font-semibold text-stone-600">Loose parts selected in addition to the closet kit.</p>
       <div className="mt-3 grid gap-2">
-        {items.map((item) => <div key={`${item.sku}-${item.width}`} className="rounded border border-orange-200 bg-white px-3 py-2 text-sm">
+        {items.map((item) => <div key={`${item.sku}-${item.width}-${Boolean(item.pantryAuto)}`} className="rounded border border-orange-200 bg-white px-3 py-2 text-sm">
           <div className="flex flex-wrap justify-between gap-2"><span className="font-bold text-stone-950">{item.name || item.sku}{item.width ? ` · ${item.width}\"` : ''}</span><span className="font-bold text-stone-950">Qty {item.quantity} · {money(item.price * item.quantity)}</span></div>
           <div className="mt-1 text-xs font-semibold text-stone-600">{item.sku} · {money(item.price)} each</div>
           {item.width > 0 && !plannedWidths.includes(Number(item.width)) && <div className="mt-2 text-xs font-bold text-amber-800">Warning: no matching {item.width}&quot; tower bay exists in this plan.</div>}
@@ -2320,7 +2323,7 @@ function serializeSvgWithInlineStyles(svg) {
 }
 
 function isDrawerTower(module) {
-  return ['S3D', 'H3D', 'S2D'].includes(module.code);
+  return ['S3D', 'H3D', 'S2D'].includes(module.code) || (module.code === 'PN' && Boolean(module.pantry?.drawers?.length));
 }
 
 function SummaryMetricGrid({ items, layout = 'horizontal' }) {
@@ -2709,7 +2712,7 @@ function MatchPanel({ setRoomName, evaluation, modules, planDetails, extraParts,
           customer,
           materials: [
             ...buildDetailedReachInParts(modules, planDetails.height),
-            ...extraParts.map((item) => ({
+            ...extraParts.filter(item=>!item.pantryAuto).map((item) => ({
               category: 'Added parts',
               sku: item.sku,
               name: item.name,
@@ -2723,6 +2726,7 @@ function MatchPanel({ setRoomName, evaluation, modules, planDetails, extraParts,
           modules: modules.map((module, index) => ({
             index,
             code: module.code,
+            ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
             width: module.width,
             label: module.label,
           })),
@@ -2811,7 +2815,7 @@ function MatchPanel({ setRoomName, evaluation, modules, planDetails, extraParts,
           {extraParts.length > 0 && (
             <div className="grid w-full gap-2">
               {extraParts.map((item) => (
-                <div key={`${item.sku}-${item.width}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-orange-200 bg-white p-2 text-sm">
+                <div key={`${item.sku}-${item.width}-${Boolean(item.pantryAuto)}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-orange-200 bg-white p-2 text-sm">
                   <span className="font-semibold text-stone-700">{item.name || item.sku} · Qty {item.quantity} · {money(item.price * item.quantity)}</span>
                   {item.productUrl && <a href={item.productUrl} target="_blank" rel="noopener noreferrer" className="rounded border border-brand-orange bg-white px-3 py-1.5 font-bold text-brand-orange">Buy separately</a>}
                 </div>
@@ -2864,7 +2868,7 @@ function MatchPanel({ setRoomName, evaluation, modules, planDetails, extraParts,
         {extraParts.length > 0 && (
           <div className="grid w-full gap-2">
             {extraParts.map((item) => (
-              <div key={`${item.sku}-${item.width}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-orange-200 bg-white p-2 text-sm">
+              <div key={`${item.sku}-${item.width}-${Boolean(item.pantryAuto)}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-orange-200 bg-white p-2 text-sm">
                 <span className="font-semibold text-stone-700">{item.name || item.sku} · Qty {item.quantity} · {money(item.price * item.quantity)}</span>
                 {item.productUrl && <a href={item.productUrl} target="_blank" rel="noopener noreferrer" className="rounded border border-brand-orange bg-white px-3 py-1.5 font-bold text-brand-orange">Buy separately</a>}
               </div>
@@ -2926,6 +2930,7 @@ function OrderReviewPanel({ setRoomName, evaluation, modules, planDetails, onBac
           modules: modules.map((module, index) => ({
             index,
             code: module.code,
+            ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
             width: module.width,
             label: module.label,
           })),
@@ -3048,7 +3053,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
     ? { state: 'success', message: '', quoteId: savedQuoteId }
     : { state: 'idle', message: '', quoteId: '' });
   const parts = useMemo(() => buildDetailedReachInParts(modules, planDetails.height), [modules, planDetails.height]);
-  const addedPartRows = useMemo(() => extraParts.map((item) => ({ category: 'Added Parts', sku: item.sku, name: item.name || item.sku, quantity: item.quantity, details: `${item.width ? `${item.width}\" selection · ` : ''}${money(item.price)} each · ${money(item.price * item.quantity)} total` })), [extraParts]);
+  const addedPartRows = useMemo(() => extraParts.filter(item=>!item.pantryAuto).map((item) => ({ category: 'Added Parts', sku: item.sku, name: item.name || item.sku, quantity: item.quantity, details: `${item.width ? `${item.width}\" selection · ` : ''}${money(item.price)} each · ${money(item.price * item.quantity)} total` })), [extraParts]);
   const plannedWidths = useMemo(() => [...new Set(modules.map((module) => Number(module.width)))], [modules]);
   const planUrl = useMemo(() => buildReachInPlanUrl(planDetails, modules, extraParts), [extraParts, planDetails, modules]);
   const validationMessages = getReachInValidationMessages(planDetails);
@@ -3086,7 +3091,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
           ...planDetails,
           utmParameters: captureQuoteUtm(),
           customer,
-          materials: [...parts.map(({ category, sku, name, quantity, details }) => ({ category, sku, name, quantity, details })), ...extraParts.map((item) => ({ category: 'Added parts', sku: item.sku, name: item.name, quantity: item.quantity, details: `${item.width ? `${item.width}\" · ` : ''}${money(item.price)} each` }))],
+          materials: [...parts.map(({ category, sku, name, quantity, details }) => ({ category, sku, name, quantity, details })), ...extraParts.filter(item=>!item.pantryAuto).map((item) => ({ category: 'Added parts', sku: item.sku, name: item.name, quantity: item.quantity, details: `${item.width ? `${item.width}\" · ` : ''}${money(item.price)} each` }))],
           extraParts,
           drawings: savedDrawings,
           planType: 'reach-in',
@@ -3094,6 +3099,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
           modules: modules.map((module, index) => ({
             index,
             code: module.code,
+            ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
             width: module.width,
             label: module.label,
           })),
@@ -3743,7 +3749,8 @@ export default function App({ internalRenderer = false }) {
   const [reachInDoorType, setReachInDoorType] = useState(requestedPlanDetails.doorType || 'regular');
   const [plannerPreviewMode, setPlannerPreviewMode] = useState('plan');
   const [plannerModules, setPlannerModules] = useState(() => requestedPlanModules || []);
-  const [extraParts, setExtraParts] = useState(() => Array.isArray(requestedReachInPlan?.extraParts) ? requestedReachInPlan.extraParts : []);
+  const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedReachInPlan?.extraParts) ? requestedReachInPlan.extraParts.filter(item=>!item.pantryAuto) : []);
+  const {extraParts, pantryReady} = usePantryParts(plannerModules,manualParts);
   const [plannerStep, setPlannerStep] = useState('design');
 
   useEffect(() => {
@@ -3849,11 +3856,12 @@ export default function App({ internalRenderer = false }) {
     const signature = buildMatchSignature(plannerHeight, plannerModules);
     const match = productBySignature.get(signature) || null;
     const moduleCoverage = getLiveModuleProductCoverage(plannerModules, productCatalog, plannerHeight);
-    const catalogSupported = Boolean(match || moduleCoverage.missing.length === 0);
+    const catalogSupported = pantryReady && Boolean(match || moduleCoverage.missing.length === 0);
     const catalogWarnings =
       airtableStatus.state === 'loading' || catalogSupported
         ? []
         : moduleCoverage.missing.map((moduleName) => `${moduleName} is not available for online quoting yet.`);
+    if (!pantryReady) catalogWarnings.push('Checking pantry part prices. If unavailable, refresh before saving.');
     const basePrice = match?.price || calculateCustomEstimate(plannerModules, productCatalog, plannerHeight);
     const extraPartsPrice = extraParts.reduce((total, item) => total + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
     const calculatedPrice = Number((basePrice + extraPartsPrice).toFixed(2));
@@ -3868,7 +3876,7 @@ export default function App({ internalRenderer = false }) {
       catalogSupported,
       catalogWarnings,
     };
-  }, [airtableStatus.state, extraParts, plannerHeight, plannerModules, productBySignature, productCatalog]);
+  }, [pantryReady, airtableStatus.state, extraParts, plannerHeight, plannerModules, productBySignature, productCatalog]);
   const plannerPlanDetails = useMemo(() => {
     const assembledWidth = plannerModules.length ? getAssembledWidth(plannerModules) : 0;
     const requiredWidth = plannerModules.length ? getRequiredWidth(assembledWidth) : 0;
@@ -4052,8 +4060,21 @@ export default function App({ internalRenderer = false }) {
     setPlannerPreviewMode('plan');
   };
 
+  const newPantry = width => ({...createPlannerModule('PN',72,width), pantry:emptyPantry()});
+  const pantryDrawerAllowed = (list,i) => {
+    const startX = getReachInStart(Number(wallWidth),getAssembledWidth(list),alignment);
+    const {start,length} = getModuleSegments(list,startX)[i];
+    const left=Number(reachInOpeningLeft), right=left+Number(reachInOpeningWidth);
+    const center=(left+right)/2;
+    return start>=left-.01 && start+length<=right+.01 &&
+      (reachInDoorType!=='sliding' || start+length<=center+.01 || start>=center-.01);
+  };
+  const customizePantry = Number(plannerHeight)===72 && !plannerModules.some(m=>m.code==='PN2D');
   const enterReachInConfiguration = () => {
     trackPlannerEvent('reach_configration');
+    if (customizePantry && !plannerModules.length) {
+      setPlannerModules(fitPantry(Number(wallWidth)-2,Number(reachInOpeningLeft),Number(reachInOpeningRight)).map(newPantry));
+    }
     setReachInRoomCaptured(true);
     window.requestAnimationFrame(() => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4088,6 +4109,7 @@ export default function App({ internalRenderer = false }) {
 
         return {
           ...module,
+          pantry: Number(height)===72 ? module.pantry || emptyPantry() : undefined,
           previousConfig: Number(height) === 72 ? previous : undefined,
           configCode,
           code,
@@ -4327,6 +4349,9 @@ export default function App({ internalRenderer = false }) {
                       <ReachInClosetDetailsSummary planDetails={plannerPlanDetails} moduleCount={plannerModules.length} embedded />
                     </ReachInSpaceSummary>
                   )}
+                  {customizePantry ? <PantryEditor modules={plannerModules} space={Number(wallWidth)-2}
+                    left={Number(reachInOpeningLeft)} right={Number(reachInOpeningRight)} allowed={pantryDrawerAllowed}
+                    create={newPantry} onChange={setPlannerModules} /> : (
                   <section className="min-w-0 rounded border border-stone-200 bg-white p-2">
                     <h2 className="text-sm font-bold text-stone-950">Configure your closet</h2>
                     <p className="mb-1 mt-0.5 text-xs text-stone-500">Click or drag a configuration.</p>
@@ -4337,6 +4362,7 @@ export default function App({ internalRenderer = false }) {
                       isCatalogReady={airtableStatus.state !== 'loading'}
                     />
                   </section>
+                  )}
                   <div role="group" aria-label="Reach-in wall alignment" className="flex flex-wrap items-center gap-1 rounded border border-stone-200 bg-white p-3 text-xs font-bold">
                     <span className="mr-auto pr-2 text-stone-700">Wall alignment</span>
                     {['left', 'center', 'right'].map((side) => (
@@ -4346,7 +4372,7 @@ export default function App({ internalRenderer = false }) {
                       </button>
                     ))}
                   </div>
-                  <ModuleControlStrip
+                  {!customizePantry && <ModuleControlStrip
                     modules={plannerModules}
                     height={plannerHeight}
                     onRemove={removePlannerModule}
@@ -4355,7 +4381,7 @@ export default function App({ internalRenderer = false }) {
                     productBySignature={productBySignature}
                     productCatalog={productCatalog}
                     isCatalogReady={airtableStatus.state !== 'loading'}
-                  />
+                  />}
                   {internalRenderer ? (
                     <div>
                       <ReachInRoomSetup {...reachInSetupProps} planDetails={plannerPlanDetails} />
@@ -4425,7 +4451,7 @@ export default function App({ internalRenderer = false }) {
                       <ReachInClosetDetailsSummary planDetails={plannerPlanDetails} moduleCount={plannerModules.length} embedded />
                     </section>
                   )}
-                  <AddPartsCard items={extraParts} onChange={setExtraParts} plannedWidths={[...new Set(plannerModules.map((module) => Number(module.width)))]} />
+                  <AddPartsCard items={manualParts} onChange={setExtraParts} plannedWidths={[...new Set(plannerModules.map((module) => Number(module.width)))]} />
                   <MatchPanel
         setRoomName={setRoomName}
                     evaluation={plannerEvaluation}

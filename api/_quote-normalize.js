@@ -1,3 +1,4 @@
+import { pantryLayout } from '../src/pantry.js';
 import { filterUtmParameters } from '../src/quoteUtm.js';
 import { validateExtraPartQuantities } from '../src/extraPartQuantities.js';
 import { publicEstimate, quoteCreatedAt } from '../src/estimateValidity.js';
@@ -100,6 +101,7 @@ function cleanModule(module = {}, index = 0) {
     code,
     width,
     label,
+    ...(code==='PN' && pantryLayout(module.pantry,width) ? {pantry:{shelves:module.pantry.shelves, drawers:module.pantry.drawers}} : {}),
     displayName: `${label} / ${width}" bay`,
   };
 }

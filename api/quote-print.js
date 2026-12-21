@@ -108,7 +108,7 @@ function normalizeStructuralHardware(materials = [], modules = [], defaultHeight
     const width = Number(module.width);
     if (!Number.isFinite(width) || width <= 0) return targets;
     const height = Number(module.height || module.planHeight || module.towerHeight || defaultHeight || 84);
-    const counts = getTowerPartCounts(module.code || module.configCode, height);
+    const counts = getTowerPartCounts(module.code || module.configCode, height, module.pantry, width);
     const current = targets.get(width) || { fixed: 0, adjustable: 0 };
     current.fixed += counts.fixedShelves;
     current.adjustable += counts.adjustableShelves;
@@ -200,7 +200,7 @@ function getPrintableMaterials(quote = {}, modules = [], isWalkIn = false) {
   const extraParts = Array.isArray(quote.extraParts) ? quote.extraParts : [];
   return buildPickList([
     ...materials,
-    ...extraParts.map(({ sku, name, quantity }) => ({
+    ...extraParts.filter(item=>!item.pantryAuto).map(({ sku, name, quantity }) => ({
       category: 'Added parts', sku, name: name || sku, quantity,
     })),
   ]);

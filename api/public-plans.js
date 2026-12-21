@@ -1,3 +1,4 @@
+import { pantryLayout } from '../src/pantry.js';
 import { createHash } from 'node:crypto';
 import { fetchPublishedPlanRecords, parseStoredQuote } from './_airtable.js';
 import { decodePlanPayload, encodePlanPayload } from '../src/planUrls.js';
@@ -62,7 +63,8 @@ function dimensions(source, defaults) {
 }
 
 function publicLayout(layout, quote, groups, walkIn, length) {
-  const publicTowers = (group) => group.towers.map(({ code, width }, index) => ({
+  const publicTowers = (group) => group.towers.map(({ code, width, pantry }, index) => ({
+    ...(pantry ? {pantry} : {}),
     code: walkIn && (code === 'S7' || code === 'S8') ? 'SHELF' : code,
     ...(!walkIn && { configCode: ['S7', 'S8'].includes(code) ? 'SHELF' : code }),
     width, id: `bay-${group.wall || 'reach-in'}-${index + 1}`, label: names[code],
@@ -114,7 +116,7 @@ function savedExtraParts(layout, quote) {
     if (!['shelf', 'toeKick', 'rod', 'shelfPins', 'rafix', 'smallDrawer', 'largeDrawer'].includes(type)
       || !/^[A-Z0-9-]{3,32}$/.test(sku || '') || ![0, 18, 21, 24, 30].includes(width)
       || !Number.isSafeInteger(quantity) || quantity < 1 || !Number.isFinite(price) || price < 0) return [];
-    return [{ type, sku, width, quantity, price, name: sku, productUrl: width === 21 ? '' : `https://closetswarehouse.com/products/${sku.toLowerCase()}` }];
+    return [{ type, sku, width, quantity, price, ...(part.pantryAuto===true ? {pantryAuto:true}:{}), name: sku, productUrl: width === 21 ? '' : `https://closetswarehouse.com/products/${sku.toLowerCase()}` }];
   });
 }
 
@@ -138,6 +140,7 @@ export function summarizePublishedPlan(record) {
       wall, height,
       towers: group.map((module) => ({
         code: module?.code === 'SHELF' ? (height === 72 ? 'PN' : height === 96 || (!height && walkIn) ? 'S8' : 'S7') : legacyCodes[module?.code] || module?.code,
+        ...(module?.code==='PN' && pantryLayout(module.pantry,module.width) ? {pantry:{shelves:module.pantry.shelves,drawers:module.pantry.drawers}} : {}),
         width: Number(module?.width),
       })),
     }));
