@@ -1542,7 +1542,9 @@ function TechnicalDrawing({ drawing }) {
       </text>
 
       <Dimension y={drawing.height - panelThickness} label="top shelf" />
-      {drawing.towers.some(t=>t.pantry) ? <Dimension y={36} label="middle shelf" /> : <Dimension y={toeKickHeight} label="bottom shelf" />}
+      {layouts.some(({tower,layout})=>tower.pantry && !layout.bottomFixed) && <Dimension y={36} label="middle shelf" />}
+      {layouts.some(({layout})=>layout.bottomFixed) && <Dimension y={0} label="base shelf" />}
+      {layouts.some(({tower})=>!tower.pantry) && <Dimension y={toeKickHeight} label="bottom shelf" />}
     </svg>
   );
 }

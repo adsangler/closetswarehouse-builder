@@ -128,7 +128,8 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
     </div>
   }
   const canDraw=m && m.width>=24 && allowed(modules,i);
-  const remaining=current && 35.625-current.drawers.reduce((s,h)=>s+h,0);
+  const layout = current && pantryLayout(current,m.width);
+  const fitsDrawer = h => pantryLayout({...current,drawers:[...current.drawers,h]},m.width);
   return <div className="min-w-0 bg-white p-1 text-sm sm:p-3" data-pantry-editor="">
     <div className="flex flex-wrap items-center justify-between gap-1">
       <strong>72″ high · 14″ deep</strong>
@@ -167,7 +168,10 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
       {row('Adjustable shelf',0)}
       {(canDraw || current.drawers.length>0) && <>{row('Slim drawer',6)}{row('Deep drawer',10)}</>}
       {!canDraw && <p className="text-xs">Drawers require a 24″ or 30″ tower with a clear opening.</p>}
-      {canDraw && remaining<10 && <p className="text-xs font-bold">{remaining<6?'No more drawers fit below the fixed middle shelf.':'Only a slim drawer fits now.'}</p>}
+      {canDraw && <div aria-live="polite" className="text-xs font-bold">
+        {layout?.bottomFixed && <p>The fixed shelf moved below the drawer stack.</p>}
+        {!fitsDrawer(10) && <p>{fitsDrawer(6)?'Only a slim drawer fits now.':'No more drawers fit with this layout.'}</p>}
+      </div>}
       <p className="my-2 rounded bg-stone-100 p-2 text-xs"><b>Heights are adjustable.</b> Drawers stack from the bottom. Shelves spread evenly through the open space. Adjust drawer and shelf heights during installation.</p>
       <p className="text-xs">Additional shelves and drawers are priced separately.</p>
       <details className="my-2"><summary className="cursor-pointer font-bold">Change width or remove tower</summary>

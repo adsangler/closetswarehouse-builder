@@ -3,20 +3,27 @@ export const emptyPantry = () => ({ shelves: 0, drawers: [] });
 
 export function pantryLayout(pantry, width) {
   if (!pantry || !Number.isInteger(pantry.shelves) || pantry.shelves < 0 ||
-      pantry.shelves > 99 || !Array.isArray(pantry.drawers) || pantry.drawers.length > 5 ||
+      pantry.shelves > 99 || !Array.isArray(pantry.drawers) || pantry.drawers.length > 11 ||
       (pantry.drawers.length && ![24,30].includes(Number(width)))) return null;
-  let base = 0;
+  if (pantry.drawers.some(slot=>slot!==6 && slot!==10)) return null;
+  const stackHeight = pantry.drawers.reduce((sum,h)=>sum+h,0);
+  const thickness = .75;
+  const top = 72 - thickness;
+  const middle = 36 - thickness / 2;
+  const bottomFixed = stackHeight > middle;
+  let base = bottomFixed ? thickness : 0;
+  if (base + stackHeight > top) return null;
   const drawers = [];
   for (const slot of pantry.drawers) {
-    if (![6,10].includes(slot)) return null;
     drawers.push({ centerY: base + slot / 2, height: slot, label: slot === 6 ? 'Slim drawer' : 'Deep drawer' });
     base += slot;
   }
-  if (base > 35.625) return null;
-  const regions = [{ y: base, h: 35.625 - base, n: 0 }, { y: 36.375, h: 34.875, n: 0 }];
+  const regions = bottomFixed
+    ? [{ y: base, h: top-base, n: 0 }]
+    : [{ y: base, h: middle-base, n: 0 }, { y: middle+thickness, h: top-middle-thickness, n: 0 }];
   const gap = r => (r.h - .75 * r.n) / (r.n + 1);
   for (let i = 0; i < pantry.shelves; i++) {
-    const region = gap(regions[0]) > gap(regions[1]) ? regions[0] : regions[1];
+    const region = regions.reduce((a,b)=>gap(a)>gap(b)?a:b);
     region.n++;
     if (gap(region) + .75 < 32 / 25.4) return null;
   }
@@ -24,7 +31,8 @@ export function pantryLayout(pantry, width) {
     ...Array.from({ length: r.n }, (_, i) => ({ y: r.y + gap(r) * (i+1) + i*.75, fixed: false })),
     { y: r.y + r.h, fixed: true },
   ]);
-  return { shelves, drawers, rods: [] };
+  if (bottomFixed) shelves.unshift({y:0,fixed:true});
+  return { shelves, drawers, rods: [], bottomFixed };
 }
 
 export function fitPantry(space, left = 0, right = 0) {

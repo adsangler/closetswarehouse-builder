@@ -24,9 +24,32 @@ test('72 inch front and 3D layout keep legacy kits and give custom bays fixed mi
   assert.deepEqual(layout.drawers.map(d=>[d.centerY,d.height]),[[5,10],[13,6],[19,6],[25,6],[31,6]]);
   assert.equal(layout.shelves.length,6);
   assert.ok(layout.shelves.every(s=>s.y>=34));
-  assert.equal(pantryLayout({shelves:0,drawers:Array(6).fill(6)},30),null);
-  assert.equal(pantryLayout({shelves:0,drawers:Array(4).fill(10)},30),null);
+  assert.equal(pantryLayout({shelves:0,drawers:Array(12).fill(6)},30),null);
+  assert.equal(pantryLayout({shelves:0,drawers:Array(8).fill(10)},30),null);
   for(const w of [18,21])assert.equal(pantryLayout({shelves:0,drawers:[6]},w),null);
+});
+test('overflow moves one fixed shelf under the entire stack and returns it when drawers are removed',()=>{
+  for(const width of [24,30]){
+    for(const drawers of [Array(6).fill(6),Array(11).fill(6),Array(4).fill(10),Array(7).fill(10),[10,10,10,6]]){
+      const bay=tower(width,0,drawers);
+      const layout=buildTowerLayout({height:72},bay);
+      assert.deepEqual(layout.shelves.map(s=>s.y),[0,71.25]);
+      let y=.75;
+      for(const d of layout.drawers){
+        assert.equal(d.centerY-d.height/2,y);
+        y+=d.height;
+      }
+      assert.ok(y<=71.25);
+      for(const parts of [buildDetailedReachInParts([bay],72),buildDetailedWalkInParts({backHeight:72},{back:[bay]})]){
+        assert.equal(parts.find(p=>p.sku.startsWith('FS-')).quantity,2);
+        assert.equal(parts.filter(p=>p.sku.startsWith('DRK-')).reduce((s,r)=>s+r.quantity,0),drawers.length);
+      }
+    }
+    const upper=pantryLayout({shelves:3,drawers:[10,10,10,6]},width);
+    assert.ok(upper.shelves.filter(s=>!s.fixed).every(s=>s.y>36.75 && s.y+.75<71.25));
+    assert.equal(pantryLayout({shelves:1,drawers:Array(7).fill(10)},width),null);
+    assert.deepEqual(pantryLayout({shelves:0,drawers:[10,10,10]},width).shelves.map(s=>s.y),[35.625,71.25]);
+  }
 });
 test('both pick lists and saved plans include two shelves per tower and only charge overage per tower',()=>{
   const modules=[tower(24,3,[6,10]),tower(24,0),tower(21,2)];
