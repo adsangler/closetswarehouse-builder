@@ -1129,7 +1129,7 @@ function Room({ drawing, photoMode = false, wallWidth = null, reachInRoom = null
 function ClosetSystem({ drawing, photoMode = false }) {
   return (
     <group>
-      {drawing.panelXs.map((atX, index) => (
+      {drawing.towers.length>0 && drawing.panelXs.map((atX, index) => (
         <VerticalPanel key={`panel-${index}-${atX}`} drawing={drawing} atX={atX} photoMode={photoMode} />
       ))}
 
@@ -1383,20 +1383,67 @@ function ExportButton({ drawing, installationType }) {
   );
 }
 
-function TechnicalDrawing({ drawing }) {
+function ReachInDoorOverlay({ room, x, y, scale, height }) {
+  const left = Number(room.openingLeft);
+  const opening = Number(room.openingWidth);
+  const right = Number(room.openingRight);
+  const start = x + left * scale;
+  const end = start + opening * scale;
+  const middle = (start + end) / 2;
+  const sliding = room.doorType === 'sliding';
+  const stripe = (at, width) => {
+    if (!(width > 0)) return null;
+    // Explicit lines also survive saved SVG export without external paint references.
+    return <g>
+      <rect x={at} y={y} width={width} height={height} fill="#92400e" opacity=".13" />
+      {Array.from({length: Math.min(512, Math.ceil((height + width) / 12))}, (_, i) => {
+        const d = i * 12;
+        return <line key={i} x1={at + Math.max(0,d-height)} y1={y + Math.min(d,height)}
+          x2={at + Math.min(width,d)} y2={y + Math.max(0,d-width)} stroke="#92400e" opacity=".4" strokeWidth="2" />;
+      })}
+    </g>;
+  };
+  return <g data-door-overlay="" pointerEvents="none">
+    {stripe(x, left * scale)}
+    {stripe(end, right * scale)}
+    <path d={['M',start,y+height,'V',y,'H',end,'V',y+height].join(' ')} fill="none" stroke="#0f766e" strokeWidth="4" />
+    {sliding && <line x1={middle} x2={middle} y1={y} y2={y+height} stroke="#0f766e" strokeWidth="3" strokeDasharray="9 6" />}
+  </g>;
+}
+
+function RegularReachInFront({drawing, room}) {
+  return <section className="mx-auto max-w-2xl p-3 text-xs">
+    <div className="mb-3 flex justify-between gap-1 text-center">
+      <span>Left return <b className="block">{formatInches(room.openingLeft)}</b></span>
+      <span className="font-bold text-teal-800">Door opening <b className="block">{formatInches(room.openingWidth)}</b></span>
+      <span>Right return <b className="block">{formatInches(room.openingRight)}</b></span>
+    </div>
+    <TechnicalDrawing drawing={drawing} room={room} compact />
+    <p className="mt-2 text-center text-stone-700">
+      {(room.openingLeft>0 || room.openingRight>0) && 'Striped areas are side walls. '}
+      {room.doorType==='sliding' ? 'Drawers must fit entirely on one side of the dashed line within the opening.' : 'Drawers must fit fully inside the door opening.'}
+    </p>
+    {!drawing.towers.length && <p className="mt-2 text-center">Add a tower to see how it fits behind the opening.</p>}
+    {room.drawerWarnings.map(message=><p key={message} className="mt-2 rounded bg-amber-50 p-2 text-amber-900">{message}</p>)}
+  </section>;
+}
+
+function TechnicalDrawing({ drawing, room, compact = false }) {
   const margin = 20;
   const scale = 6;
-  const width = drawing.assembledWidth * scale;
+  const showDoor = room && Number(room.openingWidth)>0 && Math.abs(Number(room.openingLeft)+Number(room.openingWidth)+Number(room.openingRight)-Number(room.wallWidth))<0.01;
+  const width = Math.max(drawing.assembledWidth, showDoor ? room.wallWidth : 0) * scale;
   const height = drawing.height * scale;
   const totalWidth = width + margin * 2 + 300;
   const totalHeight = height + margin * 2 + 100;
-  const left = margin + 34;
+  const wallX = margin + 34;
+  const left = wallX + (showDoor ? getReachInStart(room.wallWidth, drawing.assembledWidth, room.alignment)*scale : 0);
   const top = margin + 44;
   const toX = (value) => left + value * scale;
   const toY = (value) => top + (drawing.height - value) * scale;
   const inch = (value) => value * scale;
   const layouts = drawing.towers.map((tower) => ({ tower, layout: buildTowerLayout(drawing, tower) }));
-  const legendX = toX(drawing.assembledWidth) + 82;
+  const legendX = wallX + width + 82;
 
   const Panel = ({ atX, label }) => (
     <g>
@@ -1407,9 +1454,9 @@ function TechnicalDrawing({ drawing }) {
         height={inch(drawing.height)}
         className="fill-brand-panel stroke-stone-900"
       />
-      <text x={toX(atX) + 2} y={toY(43)} className="drawing-label -rotate-90">
+      {!room && <text x={toX(atX) + 2} y={toY(43)} className="drawing-label -rotate-90">
         {label}
-      </text>
+      </text>}
     </g>
   );
 
@@ -1422,7 +1469,7 @@ function TechnicalDrawing({ drawing }) {
       height={inch(panelThickness)}
       className={fixed ? 'fill-stone-300 stroke-stone-900' : 'fill-white stroke-stone-600'}
     />
-    <text x={toX(tower.bayX) + 6} y={toY(y + panelThickness) - 4} fontSize="10" fontWeight="600" fill="#44403c">{fixed ? 'FS' : 'SH'}</text>
+    {!compact && <text x={toX(tower.bayX) + 6} y={toY(y + panelThickness) - 4} fontSize="10" fontWeight="600" fill="#44403c">{fixed ? 'FS' : 'SH'}</text>}
     </g>
   );
 
@@ -1474,13 +1521,16 @@ function TechnicalDrawing({ drawing }) {
   );
 
   return (
-    <svg viewBox={`0 0 ${totalWidth} ${totalHeight}`} className="h-full w-full bg-white">
-      <text x={left} y="24" className="drawing-title">
+    <svg viewBox={(compact ? [wallX-3,top-3,width+6,height+6] : [0,0,totalWidth,totalHeight]).join(' ')}
+      className={compact ? 'w-full max-h-[60vh] bg-stone-50' : 'h-full w-full bg-white'}>
+      {!compact && <>
+      <text x={wallX} y="24" className="drawing-title">
         {drawing.title}
       </text>
-      <text x={left} y="42" className="drawing-subtitle">
+      <text x={wallX} y="42" className="drawing-subtitle">
         {drawing.handle}
       </text>
+      </>}
 
       {!drawing.towers.every(tower => ['PN', 'PN2D'].includes(tower.code)) && <rect
         x={toX(0)}
@@ -1508,6 +1558,13 @@ function TechnicalDrawing({ drawing }) {
         </g>
       ))}
 
+      {showDoor && <ReachInDoorOverlay room={room} x={wallX} y={top} height={height} scale={scale} />}
+      {!compact && <>
+      {showDoor && <g fontSize="14" fontWeight="bold" fill="#115e59">
+        <text x={legendX} y={top-28}>Left return {formatInches(room.openingLeft)}</text>
+        <text x={legendX} y={top-10}>Door opening {formatInches(room.openingWidth)}</text>
+        <text x={legendX} y={top+8}>Right return {formatInches(room.openingRight)}</text>
+      </g>}
       <g aria-label="Tower order from left to right">
         <text x={legendX} y={top + 54} className="drawing-title">Tower order</text>
         <text x={legendX} y={top + 72} className="drawing-subtitle">Left to right</text>
@@ -1545,6 +1602,7 @@ function TechnicalDrawing({ drawing }) {
       {layouts.some(({tower,layout})=>tower.pantry && !layout.bottomFixed) && <Dimension y={36} label="middle shelf" />}
       {layouts.some(({layout})=>layout.bottomFixed) && <Dimension y={0} label="base shelf" />}
       {layouts.some(({tower})=>!tower.pantry) && <Dimension y={toeKickHeight} label="bottom shelf" />}
+      </>}
     </svg>
   );
 }
@@ -3215,7 +3273,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
                 <span className="text-xs font-semibold text-stone-500">Wall alignment · {planDetails.alignment}</span>
               </div>
               <div ref={frontDrawingRef} data-saved-plan-drawing="Front View" className="h-[430px] min-w-0 overflow-hidden rounded border border-stone-100 bg-white">
-                <TechnicalDrawing drawing={drawing} />
+                <TechnicalDrawing drawing={drawing} room={Number(planDetails.height)===72 ? undefined : planDetails} />
               </div>
             </section>
             <AvailableProducts kits={[evaluation.match]} parts={extraParts} />
@@ -4401,7 +4459,7 @@ export default function App({ internalRenderer = false }) {
                 <section className="relative min-w-0 bg-white">
                   <div className={(customizePantry?'mx-auto mt-2':'sticky top-2 z-20 ml-auto mr-3 mt-3')+' flex w-fit rounded border border-stone-300 bg-white p-0.5 text-xs font-bold shadow-sm'}>
                     {[
-                      ...(customizePantry ? [['plan','Front view'],['floor','Floor plan']] : [['plan','Plan']]),
+                      ...(customizePantry ? [['plan','Front view'],['floor','Floor plan']] : [['plan','Plan'],['front','Front view']]),
                       ['3d', '3D'],
                     ].map(([mode, label]) => (
                       <button
@@ -4423,7 +4481,9 @@ export default function App({ internalRenderer = false }) {
                       left={Number(reachInOpeningLeft)} right={Number(reachInOpeningRight)} allowed={pantryDrawerAllowed} doorType={reachInDoorType}
                       create={newPantry} onChange={setPlannerModules} />
                   </div>}
-                  {customizePantry && plannerPreviewMode==='plan' ? null : plannerPreviewMode !== '3d' ? (
+                  {customizePantry && plannerPreviewMode==='plan' ? null : !customizePantry && plannerPreviewMode==='front' ? (
+                    <RegularReachInFront drawing={drawing} room={plannerPlanDetails} />
+                  ) : plannerPreviewMode !== '3d' ? (
                     <div className="min-w-0 bg-stone-50 p-2 pt-3 sm:p-4">
                       <ReachInPlanView
                         modules={plannerModules}
