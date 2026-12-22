@@ -2723,7 +2723,7 @@ function AddPartsCard({ items, onChange, plannedWidths }) {
     largeDrawer: { label: 'Large drawer kit', widths: [24, 30] },
   };
   const [open, setOpen] = useState(false);
-  const [type, setType] = useState('shelf');
+  const [type, setType] = useState('rod');
   const [width, setWidth] = useState(24);
   const [quantity, setQuantity] = useState(1);
   const [catalog, setCatalog] = useState([]);
@@ -2785,10 +2785,10 @@ function AddPartsCard({ items, onChange, plannedWidths }) {
       </button>
       {open && (
         <div className="mt-3 grid gap-3">
-          <p className="text-xs font-semibold text-stone-600">Add loose shelves, rod kits, filler panels, corner bridges, shelf pins, Rafix hardware, or drawer kits without changing the tower layout.</p>
+          <p className="text-xs font-semibold text-stone-600">Select a tower in Front view to add shelves or drawers.</p>
           <label className="grid gap-1 text-xs font-bold text-stone-600">Part
             <select value={type} onChange={(event) => changeType(event.target.value)} className="rounded border border-stone-300 bg-white px-2 py-2 text-sm text-stone-900">
-              {Object.entries(options).filter(([value]) => value !== 'bridge').map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
+              {Object.entries(options).filter(([value]) => !['bridge', 'shelf', 'smallDrawer', 'largeDrawer'].includes(value)).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
             </select>
           </label>
           <div className="grid grid-cols-2 gap-2">
