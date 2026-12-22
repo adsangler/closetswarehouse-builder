@@ -473,6 +473,7 @@ function buildReachInPlanUrl(planDetails, modules, extraParts = [], savedEstimat
 
   const url = new URL(window.location.href);
   url.searchParams.delete('kit');
+  url.hash = '';
   url.searchParams.delete('estimate');
   url.searchParams.delete('quote');
   url.searchParams.set('plan', encodePlanPayload({ planDetails, modules, extraParts, ...(savedEstimate ? { savedEstimate } : {}) }));
@@ -1752,7 +1753,7 @@ function AppModeToggle({ appMode, onChange }) {
 
 function HeightSelector({ height, index, ceiling, onChange }) {
   return (
-    <fieldset className="my-2 min-w-0 text-xs">
+    <fieldset id="tower-height" className="my-2 min-w-0 scroll-mt-4 text-xs">
       <legend className="mb-1 font-bold">{index < 0 ? 'New tower height' : 'Tower ' + (index + 1) + ' height'}</legend>
       <div className="grid grid-cols-3 gap-1.5">
         {[72, 84, 96].map((option) => (
@@ -3432,7 +3433,11 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
               <h2 className="text-base font-bold text-stone-950">Towers</h2>
               <ol className="mt-2 grid gap-1 text-sm font-semibold text-stone-700">
                 {modules.map((module, index) => (
-                  <li key={module.id}>{index + 1}. {towerNames[module.code] || module.code} / {module.width}" W × {module.height}" H</li>
+                  <li key={module.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{index + 1}. {towerNames[module.code] || module.code} / {module.width}" W × {module.height || planDetails.height}" H</span>
+                    <a className="print-hide rounded border px-2 py-2 font-bold text-orange-800"
+                      aria-label={`Edit Tower ${index + 1} height`} href={planUrl + '#tower-height-' + (index+1)}>Edit height</a>
+                  </li>
                 ))}
               </ol>
             </section>
@@ -3786,6 +3791,14 @@ function ReachInRoomCaptureStep({ setupProps, planDetails, onContinue, onBack })
     blocking.push('Enter positive room and opening dimensions.');
   }
 
+  for (const [label, value, limit] of [
+    ['Ceiling height', planDetails.ceilingHeight, 144],
+    ['Back wall', planDetails.wallWidth, 240],
+    ['Closet depth', planDetails.roomDepthInput, 120],
+  ]) {
+    if (value > limit) blocking.push(`${label} must be ${limit} inches or less.`);
+  }
+
   if (planDetails.roomDepthInput < depth) {
     blocking.push(`Reach-in depth must be at least ${formatInches(depth)}.`);
   }
@@ -3900,8 +3913,14 @@ export default function App({ internalRenderer = false }) {
   const [reachInOpeningRight, setReachInOpeningRight] = useState(requestedPlanDetails.openingRight ?? initialOpeningReturn);
   const [alignment, setAlignment] = useState(['left', 'right'].includes(requestedPlanDetails.alignment) ? requestedPlanDetails.alignment : 'center');
   const [reachInDoorType, setReachInDoorType] = useState(requestedPlanDetails.doorType || 'regular');
-  const [pantryBay,setPantryBay] = useState(null);
-  const [regularBay, setRegularBay] = useState(null);
+  const editTowerNumber = Number(/^#tower-height-(\d+)$/.exec(window.location.hash)?.[1]);
+  const editTower = requestedPlanModules?.[editTowerNumber - 1];
+  const initialBay = editTower ? editTower.id || 'saved-' + (editTowerNumber - 1) : null;
+  const [pantryBay,setPantryBay] = useState(initialBay);
+  const [regularBay, setRegularBay] = useState(initialBay);
+  useEffect(() => {
+    if (initialBay && !requestedEstimatePage) document.getElementById('tower-height')?.scrollIntoView({block:'center'});
+  }, [initialBay, requestedEstimatePage]);
   const [plannerModules, setPlannerModules] = useState(() => (requestedPlanModules || []).map((m,i) => ({
     ...m, id: m.id || 'saved-' + i, height: getTowerHeight(m, defaultHeight),
   })));
@@ -4285,6 +4304,10 @@ export default function App({ internalRenderer = false }) {
         const current = module.configCode || (['S7', 'S8'].includes(module.code) ? 'SHELF' : module.code);
         const pantry = ['PN', 'PN2D'].includes(current);
         const previous = pantry ? module.previousConfig : current;
+        // Pantry stores total shelves. Regular towers store only additions to the kit.
+        const parts = pantry && module.pantry
+          ? { shelves: Math.max(0, module.pantry.shelves - 2), drawers: module.pantry.drawers }
+          : module.additions;
         const configCode = Number(height) === 72
           ? (current === 'PN2D' ? 'PN2D' : 'PN')
           : previous && getWidthOptions(previous).includes(Number(module.width)) ? previous : 'SHELF';
@@ -4293,8 +4316,8 @@ export default function App({ internalRenderer = false }) {
         return {
           ...module,
           height,
-          additions: height === 72 ? undefined : module.additions,
-          pantry: Number(height)===72 ? module.pantry || emptyPantry() : undefined,
+          additions: height === 72 ? undefined : parts,
+          pantry: height === 72 ? { shelves: 2 + (parts?.shelves || 0), drawers: parts?.drawers || [] } : undefined,
           previousConfig: Number(height) === 72 ? previous : undefined,
           configCode,
           code,
