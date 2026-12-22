@@ -75,13 +75,14 @@ export function fitPantry(space, left = 0, right = 0) {
 export function pantryParts(modules, records) {
   const rows = new Map();
   let ready = true;
-  for (const {code, width, pantry} of modules) {
-    if (code !== 'PN' || !pantry) continue;
-    if (!pantryLayout(pantry,width)) { ready = false; continue; }
+  for (const {code, width, pantry, additions} of modules) {
+    const parts = additions || pantry;
+    if (!additions && (code !== 'PN' || !pantry)) continue;
+    if (!additions && !pantryLayout(pantry,width)) { ready = false; continue; }
     for (const [sku, quantity, type, name] of [
-      [`SH-${width}-14-W`, pantry.shelves-2, 'shelf', 'Adjustable shelf'],
-      [`DRK-${width}-5-13-W`, pantry.drawers.filter(h=>h===6).length, 'smallDrawer', 'Slim drawer kit'],
-      [`DRK-${width}-10-13-W`, pantry.drawers.filter(h=>h===10).length, 'largeDrawer', 'Deep drawer kit'],
+      [`SH-${width}-14-W`, parts.shelves - (additions ? 0 : 2), 'shelf', 'Adjustable shelf'],
+      [`DRK-${width}-5-13-W`, parts.drawers.filter(h=>h===6).length, 'smallDrawer', 'Slim drawer kit'],
+      [`DRK-${width}-10-13-W`, parts.drawers.filter(h=>h===10).length, 'largeDrawer', 'Deep drawer kit'],
     ]) {
       if (quantity <= 0) continue;
       const record = records.find(r=>r.sku?.toUpperCase()===sku);

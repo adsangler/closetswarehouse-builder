@@ -111,7 +111,7 @@ function normalizeStructuralHardware(materials = [], modules = [], defaultHeight
     const counts = getTowerPartCounts(module.code || module.configCode, height, module.pantry, width);
     const current = targets.get(width) || { fixed: 0, adjustable: 0 };
     current.fixed += counts.fixedShelves;
-    current.adjustable += counts.adjustableShelves;
+    current.adjustable += counts.adjustableShelves + (module.additions?.shelves || 0);
     targets.set(width, current);
     return targets;
   }, new Map());
@@ -468,6 +468,7 @@ function renderModulesTable(modules = []) {
           <th>Position (left to right)</th>
           <th>Configuration</th>
           <th>Width</th>
+          ${modules.some(m => m.height) ? '<th>Height</th>' : ''}
         </tr>
       </thead>
       <tbody>
@@ -476,6 +477,7 @@ function renderModulesTable(modules = []) {
             <td>${escapeHtml(getPosition(module, index))}</td>
             <td>${escapeHtml(getModuleDisplayName(module))}</td>
             <td>${escapeHtml(formatInches(module.width) || module.width || '')}</td>
+            ${modules.some(m => m.height) ? `<td>${escapeHtml(formatInches(module.height))}</td>` : ''}
           </tr>
         `).join('')}
       </tbody>

@@ -1,4 +1,5 @@
-import { AvailableProducts, PantryOptions, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { panelHeight, towerHeight as getTowerHeight } from './reachInHeights.js';
+import { AvailableProducts, PantryOptions, PantryTowerParts, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
 import { fitPantry, emptyPantry } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { getReachInStart } from './wallAlignment.js';
@@ -251,6 +252,7 @@ function createPlannerModule(configCode, height, width = null) {
     id: `${configCode}-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     configCode,
     code,
+    height: Number(height),
     width: nextWidth,
     label: `${towerNames[code] || code} ${nextWidth}"`,
   };
@@ -623,6 +625,8 @@ function createDrawing(baseDrawing) {
 function createPlannerDrawing(height, modules) {
   const towerSpecs = modules.map((module) => ({
     code: module.code,
+    height: module.height || height,
+    ...(module.height >= 84 && module.additions ? {additions:module.additions} : {}),
     ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
     width: module.width,
     label: module.label,
@@ -673,13 +677,13 @@ function getLiveModuleProductCoverage(modules, productCatalog, height) {
   );
 
   return modules.reduce((coverage, module) => {
-    const singleSignature = buildMatchSignature(height, [{ code: module.code, width: module.width }]);
+    const singleSignature = buildMatchSignature(module.height || height, [{ code: module.code, width: module.width }]);
     const singleProduct = singleProductsBySignature.get(singleSignature);
 
     if (singleProduct) {
       coverage.total += singleProduct.price;
     } else {
-      coverage.missing.push(`${towerNames[module.code] || module.code} ${module.width}" at ${height}"`);
+      coverage.missing.push(`${towerNames[module.code] || module.code} ${module.width}" at ${module.height || height}"`);
     }
 
     return coverage;
@@ -952,7 +956,7 @@ function DrawerStack({ drawing, tower, drawers, photoMode = false }) {
 }
 
 function ShelfPinRows({ drawing, tower }) {
-  const pinYs = Array.from({ length: 40 }, (_, index) => 9 + index * 2.1).filter((pinY) => pinY < drawing.height - 6);
+  const pinYs = Array.from({ length: 40 }, (_, index) => 9 + index * 2.1).filter((pinY) => pinY < getTowerHeight(tower, drawing.height) - 6);
   const rowXs = [tower.bayX + 0.75 - drawing.sceneCenterX, tower.bayX + tower.width - 0.75 - drawing.sceneCenterX];
 
   return (
@@ -1130,7 +1134,7 @@ function ClosetSystem({ drawing, photoMode = false }) {
   return (
     <group>
       {drawing.towers.length>0 && drawing.panelXs.map((atX, index) => (
-        <VerticalPanel key={`panel-${index}-${atX}`} drawing={drawing} atX={atX} photoMode={photoMode} />
+        <VerticalPanel key={`panel-${index}-${atX}`} drawing={{...drawing, height: panelHeight(drawing.towers, index, drawing.height)}} atX={atX} photoMode={photoMode} />
       ))}
 
       {drawing.towers.map((tower) => {
@@ -1428,7 +1432,7 @@ function ReachInWidthStatus({room}) {
   </div>;
 }
 
-function RegularReachInFront({drawing, room, modules, selected, select, onWidth, onType, onRemove, onMove}) {
+function RegularReachInFront({onPantry, drawerAllowed, heightSelector, drawing, room, modules, selected, select, onWidth, onType, onRemove, onMove}) {
   const index = Math.max(0, modules.findIndex(m => m.id === selected));
   const current = modules[index];
   const type = current && (current.configCode || (['S7','S8'].includes(current.code) ? 'SHELF' : current.code));
@@ -1449,7 +1453,7 @@ function RegularReachInFront({drawing, room, modules, selected, select, onWidth,
     {current && <div className="mx-auto mt-3 max-w-xl rounded-lg border border-stone-200 bg-white p-3" data-tower-editor="">
       <div className="flex items-center justify-between gap-2">
         <div aria-live="polite">
-          <strong className="text-sm">Tower {index+1} · {current.width}″</strong>
+          <strong className="text-sm">Tower {index+1} · {current.width}″ W × {current.height}″ H</strong>
           <p className="text-stone-600">{towerNames[current.code] || current.code}</p>
         </div>
         <div className="flex gap-1">
@@ -1471,9 +1475,13 @@ function RegularReachInFront({drawing, room, modules, selected, select, onWidth,
       {room.remainingWidth < 0 && <p className="mt-2 rounded bg-red-50 p-2 text-sm font-bold text-red-800" data-width-warning="">
         Too wide by {formatInches(-room.remainingWidth)}. Reduce the width or remove a tower.
       </p>}
+      {heightSelector}
+      {(current.code === 'PN' || current.height >= 84) && <PantryTowerParts m={current} index={index}
+        canDraw={current.width >= 24 && drawerAllowed(modules,index)}
+        onChange={pantry => onPantry(current.id, pantry)} />}
       <h3 className="mb-2 mt-3 font-bold">Tower type</h3>
       <div role="group" aria-label="Tower type" className="grid grid-cols-2 gap-1">
-        {plannerConfigs.filter(c=>!['PN','PN2D'].includes(c.code)).map(c=>
+        {plannerConfigs.filter(c=>(current.height===72) === ['PN','PN2D'].includes(c.code)).map(c=>
           <button type="button" className={choice} key={c.code} aria-pressed={type===c.code}
             disabled={!getWidthOptions(c.code).includes(Number(current.width))}
             onClick={()=>onType(current.id,c.code)}>{c.title}</button>)}
@@ -1502,13 +1510,13 @@ function TechnicalDrawing({ drawing, room, compact = false, selection }) {
   const layouts = drawing.towers.map((tower) => ({ tower, layout: buildTowerLayout(drawing, tower) }));
   const legendX = wallX + width + 82;
 
-  const Panel = ({ atX, label }) => (
+  const Panel = ({ atX, label, h }) => (
     <g>
       <rect
         x={toX(atX)}
-        y={toY(drawing.height)}
+        y={toY(h)}
         width={inch(panelThickness)}
-        height={inch(drawing.height)}
+        height={inch(h)}
         className="fill-brand-panel stroke-stone-900"
       />
       {!room && <text x={toX(atX) + 2} y={toY(43)} className="drawing-label -rotate-90">
@@ -1598,7 +1606,7 @@ function TechnicalDrawing({ drawing, room, compact = false, selection }) {
       />
 
       {drawing.panelXs.map((atX, index) => (
-        <Panel key={`drawing-panel-${index}-${atX}`} atX={atX} label={drawing.towers.every(tower => ['PN', 'PN2D'].includes(tower.code)) ? 'VD' : index === 0 ? 'VL' : index === drawing.panelXs.length - 1 ? 'VR' : 'VD shared'} />
+        <Panel key={`drawing-panel-${index}-${atX}`} atX={atX} h={panelHeight(drawing.towers, index, drawing.height)} label={drawing.towers.every(tower => ['PN', 'PN2D'].includes(tower.code)) ? 'VD' : index === 0 ? 'VL' : index === drawing.panelXs.length - 1 ? 'VR' : 'VD shared'} />
       ))}
 
       {layouts.map(({ tower, layout }) => (
@@ -1618,6 +1626,8 @@ function TechnicalDrawing({ drawing, room, compact = false, selection }) {
       {showDoor && <ReachInDoorOverlay room={room} x={wallX} y={top} height={height} scale={scale} />}
       {selection && drawing.towers.map((tower,i)=>{
         const active = selection.index===i;
+        const h = getTowerHeight(tower, drawing.height);
+        const y = toY(h);
         const x = toX(tower.bayX);
         const w = inch(tower.width);
         const pick = () => selection.select(selection.modules[i].id);
@@ -1625,10 +1635,10 @@ function TechnicalDrawing({ drawing, room, compact = false, selection }) {
           aria-label={'Tower '+(i+1)+', '+tower.width+' inches'} aria-pressed={active}
           className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-800"
           onClick={pick} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}}}>
-          <rect x={x} y={top} width={w} height={height} fill={active?'#ea580c':'transparent'}
+          <rect x={x} y={y} width={w} height={inch(h)} fill={active?'#ea580c':'transparent'}
             fillOpacity=".055" stroke={active?'#c2410c':'transparent'} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-          <rect x={x+w/2-42} y={top+6} rx="6" width="84" height="33" fill={active?'#c2410c':'#44403c'} />
-          <text x={x+w/2} y={top+29} textAnchor="middle" fontSize="19" fontWeight="bold" fill="white">{i+1} · {tower.width}″</text>
+          <rect x={x+w/2-42} y={y+6} rx="6" width="84" height="33" fill={active?'#c2410c':'#44403c'} />
+          <text x={x+w/2} y={y+29} textAnchor="middle" fontSize="14" fontWeight="bold" fill="white">{i+1} · {tower.width}×{h}</text>
         </g>;
       })}
       {!compact && <>
@@ -1642,13 +1652,13 @@ function TechnicalDrawing({ drawing, room, compact = false, selection }) {
         <text x={legendX} y={top + 72} className="drawing-subtitle">Left to right</text>
         {drawing.towers.map((tower, index) => (
           <text key={`tower-legend-${tower.id}`} x={legendX} y={top + 98 + index * 22} className="drawing-bay">
-            {index + 1}. {towerNames[tower.code] || tower.code} / {tower.width}&quot; bay
+            {index + 1}. {towerNames[tower.code] || tower.code} / {tower.width}&quot; × {getTowerHeight(tower, drawing.height)}&quot;
           </text>
         ))}
       </g>
 
       <line x1={toX(0)} y1={toY(0)} x2={toX(drawing.assembledWidth)} y2={toY(0)} className="stroke-stone-950" strokeWidth="2" />
-      <line x1={toX(0)} y1={toY(drawing.height)} x2={toX(drawing.assembledWidth)} y2={toY(drawing.height)} className="stroke-stone-950" strokeWidth="2" />
+
 
       <line x1={toX(0)} y1={toY(-3)} x2={toX(drawing.assembledWidth)} y2={toY(-3)} className="stroke-orange-700" />
       <line x1={toX(0)} y1={toY(-4)} x2={toX(0)} y2={toY(-2)} className="stroke-orange-700" />
@@ -1740,22 +1750,29 @@ function AppModeToggle({ appMode, onChange }) {
   );
 }
 
-function HeightSelector({ height, onChange }) {
+function HeightSelector({ height, index, ceiling, onChange }) {
   return (
-    <div className="grid grid-cols-3 gap-1.5">
-      {[72, 84, 96].map((option) => (
-        <button
-          key={option}
-          type="button"
-          onClick={() => onChange(option)}
-          className={`rounded border px-2 py-1.5 text-xs font-bold transition ${
-            height === option ? 'border-brand-orange bg-brand-orange text-white' : 'border-stone-300 bg-white text-stone-700 hover:border-brand-orange'
-          }`}
-        >
-          {option}"
-        </button>
-      ))}
-    </div>
+    <fieldset className="my-2 min-w-0 text-xs">
+      <legend className="mb-1 font-bold">{index < 0 ? 'New tower height' : 'Tower ' + (index + 1) + ' height'}</legend>
+      <div className="grid grid-cols-3 gap-1.5">
+        {[72, 84, 96].map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={Number(height) === option}
+            disabled={option >= ceiling}
+            onClick={() => onChange(option)}
+            className={`min-h-11 disabled:opacity-40 rounded border px-2 py-1.5 text-xs font-bold transition ${
+              height === option ? 'border-brand-orange bg-brand-orange text-white' : 'border-stone-300 bg-white text-stone-700 hover:border-brand-orange'
+            }`}
+          >
+            {option}"
+          </button>
+        ))}
+      </div>
+      {height !== 72 && ceiling > 72 && <p className="mt-1 text-stone-600">72″ converts this tower to a pantry.</p>}
+      {height >= ceiling && <p role="alert" className="mt-1 font-bold text-red-700">Choose a tower height below the {ceiling}" ceiling.</p>}
+    </fieldset>
   );
 }
 
@@ -2458,7 +2475,7 @@ function serializeSvgWithInlineStyles(svg) {
 }
 
 function isDrawerTower(module) {
-  return ['S3D', 'H3D', 'S2D'].includes(module.code) || (module.code === 'PN' && Boolean(module.pantry?.drawers?.length));
+  return Boolean(module.additions?.drawers?.length) || ['S3D', 'H3D', 'S2D'].includes(module.code) || (module.code === 'PN' && Boolean(module.pantry?.drawers?.length));
 }
 
 function SummaryMetricGrid({ items, layout = 'horizontal' }) {
@@ -2526,7 +2543,7 @@ function ReachInSpaceSummary({ planDetails, onEdit, children }) {
 
 function ReachInClosetDetailsSummary({ planDetails, moduleCount, embedded = false }) {
   const details = [
-    ['System height', formatInches(planDetails.height || 0)],
+    ['Tallest tower', formatInches(planDetails.height || 0)],
     ['Closet unit depth', formatInches(depth)],
     ['Assembled', moduleCount ? `${planDetails.assembledWidth.toFixed(2)}"` : '-'],
     ['Wall needed', moduleCount ? `${planDetails.requiredWidth.toFixed(2)}"` : '-'],
@@ -2561,7 +2578,7 @@ function ReachInClosetDetailsSummary({ planDetails, moduleCount, embedded = fals
   );
 }
 
-function ModuleControlStrip({ modules, height, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
+function ModuleControlStrip({ modules, height, ceiling, onHeight, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
   if (modules.length === 0) {
     return (
       <section className="min-w-0 border-b border-stone-200 bg-white p-3">
@@ -2587,7 +2604,7 @@ function ModuleControlStrip({ modules, height, onRemove, onMove, onWidthChange, 
                 <div className="line-clamp-2 min-h-8 text-xs font-bold leading-4 text-stone-950" title={towerNames[module.code] || module.code}>
                   {towerNames[module.code] || module.code}
                 </div>
-                <div className="text-[11px] font-semibold text-stone-500">{module.code} / {height}"H</div>
+                <div className="text-[11px] font-semibold text-stone-500">{module.code} / {module.height}"H</div>
               </div>
               <div className="mt-2 grid items-center gap-1">
                 <select
@@ -2602,6 +2619,11 @@ function ModuleControlStrip({ modules, height, onRemove, onMove, onWidthChange, 
                       {width}" bay
                     </option>
                   ))}
+                </select>
+                <select aria-label={'Tower ' + (index+1) + ' height'} value={module.height}
+                  className="min-w-0 rounded border border-stone-300 bg-white px-1 py-1 text-xs font-bold"
+                  onChange={event => onHeight(module.id, Number(event.target.value))}>
+                  {[72,84,96].map(h => <option key={h} disabled={h >= ceiling} value={h}>{h}" high</option>)}
                 </select>
                 <div className="grid grid-cols-3 gap-1">
                   <button
@@ -2861,7 +2883,9 @@ function MatchPanel({ setRoomName, evaluation, modules, planDetails, extraParts,
           modules: modules.map((module, index) => ({
             index,
             code: module.code,
-            ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
+            height: getTowerHeight(module, planDetails.height),
+            ...(module.height >= 84 && module.additions ? {additions:module.additions} : {}),
+    ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
             width: module.width,
             label: module.label,
           })),
@@ -3065,7 +3089,9 @@ function OrderReviewPanel({ setRoomName, evaluation, modules, planDetails, onBac
           modules: modules.map((module, index) => ({
             index,
             code: module.code,
-            ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
+            height: getTowerHeight(module, planDetails.height),
+            ...(module.height >= 84 && module.additions ? {additions:module.additions} : {}),
+    ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
             width: module.width,
             label: module.label,
           })),
@@ -3144,7 +3170,7 @@ function OrderReviewPanel({ setRoomName, evaluation, modules, planDetails, onBac
             <h3 className="text-sm font-bold text-stone-950">Towers</h3>
             <ul className="mt-2 space-y-1 text-sm font-semibold text-stone-700">
               {modules.map((module, index) => (
-                <li key={module.id}>{index + 1}. {towerNames[module.code] || module.code} / {module.width}" bay</li>
+                <li key={module.id}>{index + 1}. {towerNames[module.code] || module.code} / {module.width}" W × {module.height}" H</li>
               ))}
             </ul>
           </section>
@@ -3234,7 +3260,9 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
           modules: modules.map((module, index) => ({
             index,
             code: module.code,
-            ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
+            height: getTowerHeight(module, planDetails.height),
+            ...(module.height >= 84 && module.additions ? {additions:module.additions} : {}),
+    ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
             width: module.width,
             label: module.label,
           })),
@@ -3404,7 +3432,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
               <h2 className="text-base font-bold text-stone-950">Towers</h2>
               <ol className="mt-2 grid gap-1 text-sm font-semibold text-stone-700">
                 {modules.map((module, index) => (
-                  <li key={module.id}>{index + 1}. {towerNames[module.code] || module.code} / {module.width}" bay</li>
+                  <li key={module.id}>{index + 1}. {towerNames[module.code] || module.code} / {module.width}" W × {module.height}" H</li>
                 ))}
               </ol>
             </section>
@@ -3433,8 +3461,6 @@ function OrbitHintBadge() {
 
 function ReachInRoomSetup({
   title = 'Setup',
-  plannerHeight,
-  onHeightChange,
   ceilingHeight,
   onCeilingHeightChange,
   wallWidth,
@@ -3457,13 +3483,7 @@ function ReachInRoomSetup({
     <section className="rounded border border-stone-200 bg-white p-2.5">
       <h2 className="text-sm font-bold text-stone-950">{title}</h2>
       <div className="mt-2 grid gap-2">
-        <div className="grid gap-2 rounded bg-stone-50 p-2 md:grid-cols-4">
-          <div>
-            <div className="mb-1 text-xs font-semibold text-stone-500">System height</div>
-            <div className="max-w-36">
-              <HeightSelector height={plannerHeight} onChange={onHeightChange} />
-            </div>
-          </div>
+        <div className="grid gap-2 rounded bg-stone-50 p-2 md:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-semibold text-stone-500" htmlFor="ceiling-height">
               Ceiling height
@@ -3602,9 +3622,6 @@ function ReachInRoomSetup({
             Clear past unit
             <div className="text-sm font-bold text-stone-950">{formatInches(planDetails.clearDepth)}</div>
           </div>
-          {Number(ceilingHeight) <= Number(plannerHeight) && (
-            <div className="rounded bg-red-50 px-2 py-1 text-xs font-bold text-red-700">Ceiling must be higher than system.</div>
-          )}
         </div>
       </div>
     </section>
@@ -3781,8 +3798,8 @@ function ReachInRoomCaptureStep({ setupProps, planDetails, onContinue, onBack })
     blocking.push(`Opening wall math should equal the back wall: ${formatInches(planDetails.openingTotal)} entered vs ${formatInches(planDetails.wallWidth)} back wall.`);
   }
 
-  if (!planDetails.ceilingClear) {
-    blocking.push(`Closet ceiling height ${formatInches(planDetails.ceilingHeight)} must be higher than the ${formatInches(planDetails.height)} closet system height.`);
+  if (!(planDetails.ceilingHeight > 72)) {
+    blocking.push('Ceiling height must exceed 72 inches to fit the shortest system.');
   }
 
   return (
@@ -3874,7 +3891,7 @@ export default function App({ internalRenderer = false }) {
   const initialWallWidth = requestedPlanDetails.wallWidth || 96;
   const initialOpeningWidth = requestedPlanDetails.openingWidth || 70;
   const initialOpeningReturn = Number(Math.max(0, (Number(initialWallWidth) - Number(initialOpeningWidth)) / 2).toFixed(2));
-  const [plannerHeight, setPlannerHeight] = useState(requestedPlanDetails.height || (new URLSearchParams(window.location.search).get('pantry') === '1' ? 72 : 84));
+  const [defaultHeight, setDefaultHeight] = useState(requestedPlanDetails.height || (new URLSearchParams(window.location.search).get('pantry') === '1' ? 72 : 84));
   const [ceilingHeight, setCeilingHeight] = useState(requestedPlanDetails.ceilingHeight || 108);
   const [wallWidth, setWallWidth] = useState(initialWallWidth);
   const [reachInDepth, setReachInDepth] = useState(requestedPlanDetails.roomDepthInput || requestedPlanDetails.roomDepth || 24);
@@ -3885,8 +3902,11 @@ export default function App({ internalRenderer = false }) {
   const [reachInDoorType, setReachInDoorType] = useState(requestedPlanDetails.doorType || 'regular');
   const [pantryBay,setPantryBay] = useState(null);
   const [regularBay, setRegularBay] = useState(null);
-  const [plannerPreviewMode, setPlannerPreviewMode] = useState(Number(plannerHeight)===72 ? 'plan' : 'front');
-  const [plannerModules, setPlannerModules] = useState(() => requestedPlanModules || []);
+  const [plannerModules, setPlannerModules] = useState(() => (requestedPlanModules || []).map((m,i) => ({
+    ...m, id: m.id || 'saved-' + i, height: getTowerHeight(m, defaultHeight),
+  })));
+  const plannerHeight = plannerModules.length ? Math.max(...plannerModules.map(m => m.height)) : Number(defaultHeight);
+  const [plannerPreviewMode, setPlannerPreviewMode] = useState(plannerHeight===72 ? 'plan' : 'front');
   const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedReachInPlan?.extraParts) ? requestedReachInPlan.extraParts.filter(item=>!item.pantryAuto && !(item.sku==='TKK-21-5-W' && item.name==='21″ toe kick kit')) : []);
   const {extraParts, pantryReady} = usePantryParts(plannerModules,manualParts);
   const [plannerStep, setPlannerStep] = useState('design');
@@ -3991,7 +4011,9 @@ export default function App({ internalRenderer = false }) {
       };
     }
 
-    const signature = buildMatchSignature(plannerHeight, plannerModules);
+    const signature = plannerModules.some(m => m.height !== plannerHeight)
+      ? 'mixed-' + plannerModules.map(m => getModuleToken(m) + '@' + m.height).join('-')
+      : buildMatchSignature(plannerHeight, plannerModules);
     const match = productBySignature.get(signature) || null;
     const moduleCoverage = getLiveModuleProductCoverage(plannerModules, productCatalog, plannerHeight);
     const catalogSupported = pantryReady && Boolean(match || moduleCoverage.missing.length === 0);
@@ -3999,7 +4021,7 @@ export default function App({ internalRenderer = false }) {
       airtableStatus.state === 'loading' || catalogSupported
         ? []
         : moduleCoverage.missing.map((moduleName) => `${moduleName} is not available for online quoting yet.`);
-    if (!pantryReady) catalogWarnings.push('Checking pantry part prices. If unavailable, refresh before saving.');
+    if (!pantryReady) catalogWarnings.push('Check shelf and drawer fit and part pricing before saving.');
     const basePrice = match?.price || calculateCustomEstimate(plannerModules, productCatalog, plannerHeight);
     const extraPartsPrice = extraParts.reduce((total, item) => total + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
     const calculatedPrice = Number((basePrice + extraPartsPrice).toFixed(2));
@@ -4099,7 +4121,7 @@ export default function App({ internalRenderer = false }) {
     setPlannerStep('design');
     setPlannerModules(list=>list.map(m=>{
       if (m.id!==id || !getWidthOptions(configCode).includes(Number(m.width))) return m;
-      const code = getPlannerCode(configCode,plannerHeight);
+      const code = getPlannerCode(configCode,m.height);
       return {...m, configCode, code, label:(towerNames[code] || code)+' '+m.width+'"'};
     }));
   };
@@ -4245,12 +4267,21 @@ export default function App({ internalRenderer = false }) {
     setPlannerStep('design');
   };
 
-  const changePlannerHeight = (height) => {
+  const changePlannerHeight = (id, height) => {
     setPlannerStep('design');
-    setPlannerHeight(height);
-    setPlannerPreviewMode(Number(height)===72 ? 'plan' : 'front');
+    if (!plannerModules.length) {
+      setDefaultHeight(height);
+      setPlannerPreviewMode(height === 72 ? 'plan' : 'front');
+      return;
+    }
+    if (plannerModules.find(m => m.id === id)?.height === height) return;
+    setRegularBay(id);
+    setPantryBay(id);
+    if (height === 72 && plannerModules.every(m => m.id === id || m.height === 72)) setPlannerPreviewMode('plan');
+    else if (customizePantry) setPlannerPreviewMode('front');
     setPlannerModules((currentModules) =>
       currentModules.map((module) => {
+        if (module.id !== id || module.height === height) return module;
         const current = module.configCode || (['S7', 'S8'].includes(module.code) ? 'SHELF' : module.code);
         const pantry = ['PN', 'PN2D'].includes(current);
         const previous = pantry ? module.previousConfig : current;
@@ -4261,6 +4292,8 @@ export default function App({ internalRenderer = false }) {
 
         return {
           ...module,
+          height,
+          additions: height === 72 ? undefined : module.additions,
           pantry: Number(height)===72 ? module.pantry || emptyPantry() : undefined,
           previousConfig: Number(height) === 72 ? previous : undefined,
           configCode,
@@ -4324,9 +4357,13 @@ export default function App({ internalRenderer = false }) {
     return () => window.clearTimeout(timeoutId);
   }, [drawing, exposeCaptureData, viewMode]);
 
+  const selectedTower = plannerModules.find(m => m.id === (customizePantry ? pantryBay : regularBay))
+    || (customizePantry && plannerModules.find((m,i) => m.width >= 24 && pantryDrawerAllowed(plannerModules,i)))
+    || plannerModules[0];
+  const heightSelector = <HeightSelector height={selectedTower?.height ?? plannerHeight}
+    index={plannerModules.indexOf(selectedTower)} ceiling={plannerPlanDetails.ceilingHeight}
+    onChange={height => changePlannerHeight(selectedTower?.id, height)} />;
   const reachInSetupProps = {
-    plannerHeight,
-    onHeightChange: changePlannerHeight,
     ceilingHeight,
     onCeilingHeightChange: setCeilingHeight,
     wallWidth,
@@ -4503,6 +4540,9 @@ export default function App({ internalRenderer = false }) {
                     </ReachInSpaceSummary>
                     </RoomDisclosure>
                   )}
+                  {(customizePantry || !plannerModules.length) && (
+                    <div className="rounded border border-stone-200 bg-white px-3">{heightSelector}</div>
+                  )}
                   {!customizePantry && (
                   <section className="min-w-0 rounded border border-stone-200 bg-white p-2">
                     <h2 className="text-sm font-bold text-stone-950">Configure your closet</h2>
@@ -4525,7 +4565,7 @@ export default function App({ internalRenderer = false }) {
                       </button>
                     ))}
                   </div>
-                  {!customizePantry && plannerPreviewMode!=='front' && <ModuleControlStrip
+                  {!customizePantry && plannerPreviewMode!=='front' && <ModuleControlStrip ceiling={plannerPlanDetails.ceilingHeight} onHeight={changePlannerHeight}
                     modules={plannerModules}
                     height={plannerHeight}
                     onRemove={removePlannerModule}
@@ -4567,7 +4607,9 @@ export default function App({ internalRenderer = false }) {
                       create={newPantry} onChange={setPlannerModules} />
                   </div>}
                   {customizePantry && plannerPreviewMode==='plan' ? null : !customizePantry && plannerPreviewMode==='front' ? (
-                    <RegularReachInFront drawing={drawing} room={plannerPlanDetails} modules={plannerModules}
+                    <RegularReachInFront drawerAllowed={pantryDrawerAllowed}
+                      onPantry={(id, pantry) => setPlannerModules(list => list.map(m => m.id === id ? {...m, [m.height >= 84 ? "additions" : "pantry"]:pantry} : m))}
+                      heightSelector={heightSelector} drawing={drawing} room={plannerPlanDetails} modules={plannerModules}
                       selected={regularBay} select={setRegularBay} onType={changeTowerType}
                       onWidth={updatePlannerModuleWidth} onMove={movePlannerModule} onRemove={removePlannerModule} />
                   ) : plannerPreviewMode !== '3d' ? (

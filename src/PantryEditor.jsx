@@ -1,9 +1,10 @@
+import { buildTowerLayout } from './towerLayout.js';
 import React, { useState, useMemo, useEffect } from 'react';
 import { pantryFrontHeight, pantryLayout, pantryParts, fitPantry } from './pantry.js';
 
 export function usePantryParts(modules, manual) {
   const [records,setRecords] = useState([]);
-  const enabled = modules.some(m=>m.code==='PN' && m.pantry);
+  const enabled = modules.some(m=>(m.code==='PN' && m.pantry) || m.additions);
   useEffect(()=>{
     if (!enabled) return;
     const controller = new AbortController();
@@ -13,7 +14,7 @@ export function usePantryParts(modules, manual) {
   },[enabled]);
   return useMemo(()=>{
     const {rows,ready} = pantryParts(modules,records);
-    return {extraParts:[...manual,...rows], pantryReady:ready};
+    return {extraParts:[...manual,...rows], pantryReady:ready && modules.every(m => !m.additions || !buildTowerLayout({height:m.height},m).overflow)};
   },[modules,records,manual]);
 }
 
@@ -66,6 +67,33 @@ export function RoomDisclosure({active, summary, onEdit, children}) {
   </div>;
 }
 
+export function PantryTowerParts({m, index, canDraw, onChange}) {
+  const regular = m.height >= 84;
+  const current = regular ? m.additions || {shelves:0, drawers:[]} : m.pantry || {shelves:2, drawers:[]};
+  const fits = parts => regular ? !buildTowerLayout({height:m.height},{...m, additions:parts}).overflow : pantryLayout(parts,m.width);
+  const button = 'min-h-11 min-w-11 rounded border border-stone-300 px-2 py-2 font-bold disabled:opacity-30';
+  function row(label,h){
+    const {shelves,drawers}=current;
+    const quantity=h?drawers.filter(v=>v===h).length:Math.max(regular ? 0 : 1,shelves);
+    const more=h?{shelves,drawers:[...drawers,h]}:{shelves:quantity+1,drawers};
+    const less=h?{shelves,drawers:drawers.filter((_,k)=>k!==drawers.lastIndexOf(h))}:{shelves:shelves-1,drawers};
+    return <div className="flex items-center justify-between gap-1 py-1">
+      <div className="font-bold">{label}<p className="text-xs font-normal text-stone-600">{h?pantryFrontHeight(h)+'″ front':regular?'Extra shelves':'First 2 included'}</p></div>
+      <div className="flex items-center gap-2">
+        <button type="button" aria-label={'Remove '+label} className={button} disabled={h ? !quantity : quantity <= (regular ? 0 : 1)} onClick={()=>onChange(less)}>−</button>
+        <strong aria-live="polite" className="w-5 text-center">{quantity}</strong>
+        <button type="button" aria-label={'Add '+label} className={button+' bg-orange-700 text-white'} disabled={(h>0 && !canDraw) || !fits(more)} onClick={()=>onChange(more)}>+</button>
+      </div>
+    </div>
+  }
+  return <section className="my-3 rounded border border-stone-200 p-3">
+    <h3 className="font-bold">Add parts to Tower {index+1}</h3>
+      {current && !fits(current) && <p role="alert">This saved layout needs more space above the toe kick. Remove drawers or shelves to fit.</p>}
+      {row('Adjustable shelf',0)}
+      {(m.width>=24 || current.drawers.length>0) && <>{row('Slim drawer',6)}{row('Deep drawer',10)}</>}
+  </section>;
+}
+
 export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alignment="center",selected,select,onChange,create,doorType,allowed=()=>true,left=0,right=0}) {
   const viewport = React.useRef(null);
   const [previous,setPrevious] = useState(null);
@@ -91,20 +119,6 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
   }
   function edit(changes){commit(modules.map((t,k)=>k===i?{...t,...changes}:t))}
   function move(d){const a=modules.slice();a.splice(i+d,0,...a.splice(i,1));commit(a)}
-  function row(label,h){
-    const {shelves,drawers}=current;
-    const quantity=h?drawers.filter(v=>v===h).length:Math.max(1,shelves);
-    const more=h?{shelves,drawers:[...drawers,h]}:{shelves:quantity+1,drawers};
-    const less=h?{shelves,drawers:drawers.filter((_,k)=>k!==drawers.lastIndexOf(h))}:{shelves:shelves-1,drawers};
-    return <div className="flex items-center justify-between gap-1 py-1">
-      <div className="font-bold">{label}<p className="text-xs font-normal text-stone-600">{h?pantryFrontHeight(h)+'″ front':'First 2 included'}</p></div>
-      <div className="flex items-center gap-2">
-        <button type="button" aria-label={'Remove '+label} className={button} disabled={h ? !quantity : quantity <= 1} onClick={()=>edit({pantry:less})}>−</button>
-        <strong aria-live="polite" className="w-5 text-center">{quantity}</strong>
-        <button type="button" aria-label={'Add '+label} className={button+' bg-orange-700 text-white'} disabled={(h>0 && !canDraw) || !pantryLayout(more,m.width)} onClick={()=>edit({pantry:more})}>+</button>
-      </div>
-    </div>
-  }
   const showDoor = doorType != null && !!m;
   const span = Math.max(showDoor ? Number(wallWidth) : space, used(modules), 1);
   const sliding = doorType==='sliding';
@@ -184,9 +198,7 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
           })}
         </div>
       </div>
-      {current && !pantryLayout(current,m.width) && <p role="alert">This saved layout needs more space above the toe kick. Remove drawers or shelves to fit.</p>}
-      {row('Adjustable shelf',0)}
-      {(m.width>=24 || current.drawers.length>0) && <>{row('Slim drawer',6)}{row('Deep drawer',10)}</>}
+      <PantryTowerParts m={m} index={i} canDraw={canDraw} onChange={pantry=>edit({pantry})} />
       {!canDraw && <div role="status" className="my-2 rounded bg-amber-50 p-2 text-sm">
         {m.width<24 ? 'This tower is shelves only. Choose 24″ or 30″ for drawers.' : sliding ? 'This tower must fit inside one half of the sliding door opening to allow drawers.' : 'A side wall blocks this tower. Move it fully inside the opening to add drawers.'}
         {modules.map((t,k)=>t.width>=24 && allowed(modules,k) && <button key={t.id} type="button" className="block min-h-11 font-bold underline" onClick={()=>{select(t.id);warn('')}}>Add drawers in Tower {k+1}</button>)}

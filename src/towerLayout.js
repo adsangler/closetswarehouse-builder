@@ -39,6 +39,40 @@ function getDrawerBounds(drawers) {
 }
 
 export function buildTowerLayout(drawing, tower) {
+  const layout = baseTowerLayout(drawing, tower);
+  const parts = tower.additions;
+  if (!parts || tower.height === 72) return layout;
+  const occupied = [
+    ...layout.shelves.map(s => [s.y, s.y + panelThickness]),
+    ...layout.drawers.map(d => [d.centerY - d.height / 2, d.centerY + d.height / 2]),
+    ...layout.rods.map(r => [r.y - 1, r.y + 1]),
+  ].sort((a,b) => a[0] - b[0]);
+  const gaps = [];
+  let bottom = toeKickHeight;
+  for (const [start,end] of occupied) {
+    if (start > bottom) gaps.push({bottom, top:start});
+    bottom = Math.max(bottom,end);
+  }
+  for (const slot of parts.drawers) {
+    const height = slot === 6 ? 6.28 : 10;
+    const gap = gaps.find(g => g.top - g.bottom >= height + 0.25);
+    if (!gap || tower.width < 24) return {...layout, overflow:true};
+    layout.drawers.push({height, centerY:gap.bottom + 0.125 + height/2, label:slot === 6 ? 'Slim drawer' : 'Deep drawer'});
+    gap.bottom += height + 0.125;
+  }
+  for (let i=0; i<parts.shelves; i++) {
+    gaps.sort((a,b) => (b.top-b.bottom) - (a.top-a.bottom));
+    const gap = gaps.shift();
+    if (!gap || gap.top-gap.bottom < 3.25) return {...layout, overflow:true};
+    const y = (gap.top+gap.bottom-panelThickness)/2;
+    layout.shelves.push({y, fixed:false});
+    gaps.push({bottom:gap.bottom,top:y},{bottom:y+panelThickness,top:gap.top});
+  }
+  return layout;
+}
+
+function baseTowerLayout(drawing, tower) {
+  if (tower.height) drawing = { ...drawing, height: Number(tower.height) };
   if (tower.code === 'PN' && drawing.height === 72) {
     const layout = pantryLayout(tower.pantry || {shelves:2, drawers:[]}, tower.width);
     return layout || pantryLayout({shelves:2, drawers:[]}, 24);

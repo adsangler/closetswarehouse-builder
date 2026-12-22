@@ -1,3 +1,4 @@
+import { panelHeight, towerHeight as getTowerHeight } from './reachInHeights.js';
 import { hasPantryParts } from './pantry.js';
 import { adjustableShelfCount } from './shelfCounts.js';
 import { buildPickList } from './pickList.js';
@@ -86,20 +87,25 @@ export function buildDetailedReachInParts(modules = [], height = 84) {
 
   if (!modules.length) return [];
 
-  const pantry = modules.every(module => ['PN', 'PN2D'].includes(getLayoutCode(module, towerHeight)));
-  if (pantry) {
-    addPart(parts, 'VD-14-72-W', 'Pantry divider panel 14" x 72"', modules.length + 1, 'Divider panels on all sides, including outer ends.', 'Panels');
-  } else {
-    addPart(parts, `VL-14-${towerHeight}-W`, `Left vertical panel 14" x ${towerHeight}"`, 1, 'Outer left side panel.', 'Panels');
-    addPart(parts, `VR-14-${towerHeight}-W`, `Right vertical panel 14" x ${towerHeight}"`, 1, 'Outer right side panel.', 'Panels');
-    addPart(parts, `VD-14-${towerHeight}-W`, `Shared divider panel 14" x ${towerHeight}"`, Math.max(0, modules.length - 1), 'One shared divider at each tower joint.', 'Panels');
+  for (let index = 0; index <= modules.length; index++) {
+    const h = panelHeight(modules, index, towerHeight);
+    const side = h === 72 ? 'VD' : index === 0 ? 'VL' : index === modules.length ? 'VR' : 'VD';
+    const name = h === 72 ? 'Pantry divider' : {VL:'Left vertical', VR:'Right vertical', VD:'Shared divider'}[side];
+    const note = h === 72 ? 'Divider panels on all sides, including outer ends.' : side === 'VD' ? 'One shared divider at each tower joint.' : side === 'VL' ? 'Outer left side panel.' : 'Outer right side panel.';
+    addPart(parts, `${side}-14-${h}-W`, `${name} panel 14" x ${h}"`, 1, note, 'Panels');
   }
 
   let towerCount = 0;
   modules.forEach((module) => {
+    const towerHeight = getTowerHeight(module, height);
     const code = getLayoutCode(module, towerHeight);
     const width = numberValue(module.width);
     const counts = getTowerPartCounts(code, towerHeight, module.pantry, width);
+    if (module.additions) {
+      counts.adjustableShelves += module.additions.shelves;
+      counts.smallDrawers += module.additions.drawers.filter(h => h === 6).length;
+      counts.largeDrawers += module.additions.drawers.filter(h => h === 10).length;
+    }
     towerCount += 1;
 
     addPart(parts, `FS-${width}-14-W`, `Fixed shelf ${width}" x 14"`, counts.fixedShelves, code === 'HS' ? `Fixed shelves for ${width}" HS bays: top frame and shelf directly below the hanging section.` : `Fixed shelves for ${width}" bays.`, 'Shelves');
