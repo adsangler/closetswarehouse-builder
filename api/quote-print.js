@@ -187,7 +187,21 @@ function normalizeStructuralHardware(materials = [], modules = [], defaultHeight
 }
 
 function getPrintableMaterials(quote = {}, modules = [], isWalkIn = false) {
-  const savedMaterials = Array.isArray(quote.materials) ? quote.materials : [];
+  // Before toe kicks became standard, the pantry editor offered this exact
+  // add-on. Only credit matching 21-inch pantry bays, never loose extras.
+  const includedKicks = modules.filter(m => Number(m.width) === 21 &&
+    ['PN', 'PN2D'].includes(m.code || m.configCode)).length;
+  function withoutLegacyKicks(rows, extras = false) {
+    let remaining = includedKicks;
+    return rows.flatMap(part => {
+      if (!remaining || part.sku !== 'TKK-21-5-W' || part.name !== '21″ toe kick kit' ||
+          (!extras && !/^added parts$/i.test(part.category))) return [part];
+      const covered = Math.min(remaining, Number(part.quantity));
+      remaining -= covered;
+      return part.quantity > covered ? [{ ...part, quantity: part.quantity - covered }] : [];
+    });
+  }
+  const savedMaterials = withoutLegacyKicks(Array.isArray(quote.materials) ? quote.materials : []);
   if (savedMaterials.length) {
     const normalized = normalizeStructuralHardware(savedMaterials, modules, quote.height || quote.planDetails?.height || quote.room?.height);
     const kicks = new Map();
@@ -207,7 +221,7 @@ function getPrintableMaterials(quote = {}, modules = [], isWalkIn = false) {
   const materials = isWalkIn
     ? buildDetailedWalkInParts(quote.room, quote.runs)
     : buildDetailedReachInParts(modules, quote.height || quote.planDetails?.height || 84);
-  const extraParts = Array.isArray(quote.extraParts) ? quote.extraParts : [];
+  const extraParts = withoutLegacyKicks(Array.isArray(quote.extraParts) ? quote.extraParts : [], true);
   return buildPickList([
     ...materials,
     ...extraParts.filter(item=>!item.pantryAuto).map(({ sku, name, quantity }) => ({

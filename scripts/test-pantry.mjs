@@ -50,3 +50,27 @@ test('saved and reconstructed pantry pick lists retain divider ends and toe-kick
     assert.match(html,/TKK-24-5-W/);
   }
 });
+
+for (const walk of [false, true]) {
+  test((walk ? 'walk-in' : 'reach-in') + ' pantry print counts hardware once including legacy optional kick', () => {
+    const modules = [21,24,24].map((width,i)=>({code:'PN',width,pantry:{shelves:i ? 2 : 3,drawers:[]}}));
+    const plan = walk
+      ? { planType:'walk-in', room:{backHeight:72,leftHeight:72}, runs:{back:modules.slice(1),left:[modules[0]]} }
+      : { planType:'reach-in',height:72,modules };
+    const legacy = {category:'Added parts',sku:'TKK-21-5-W',name:'21″ toe kick kit',quantity:1};
+    const old = buildDetailedReachInParts(modules,72).filter(p=>!p.sku.startsWith('TKK-'));
+    for (const materials of [[],[...old,legacy]]) {
+      const html = renderPrintablePlan({record:{quote:{...plan,materials,extraParts:[legacy]}}});
+      const rows = [...html.matchAll(/<tr>\s*<td>(\d+)<\/td>\s*<td>([^<]*)<\/td>\s*<td>([^<]*)<\/td>/g)];
+      for(const [key,qty] of Object.entries({
+        'FS-21-14-W':2,'FS-24-14-W':4,'SH-21-14-W':3,'SH-24-14-W':4,
+        'TKK-21-5-W':1,'TKK-24-5-W':2,'Rafix connector':27,'Rafix screw':27,
+        'Toe-kick bracket':6,'Euro screw':24,'PIN-20-S':2,
+      })) assert.deepEqual(rows.filter(r=>(r[2]||r[3])===key).map(r=>Number(r[1])),[qty],key);
+      assert.match(html,/28 shelf pins required/);
+    }
+    const extra = {...legacy,name:'Extra toe kick kit'};
+    const html = renderPrintablePlan({record:{quote:{...plan,extraParts:[extra]}}});
+    assert.match(html,/Extra toe kick kit/);
+  });
+}
