@@ -1,11 +1,20 @@
 // Empty customization is distinct from an older saved PN kit with no pantry field.
 export const emptyPantry = () => ({ shelves: 2, drawers: [] });
 
-export function pantryLayout(pantry, width) {
+// Saved plans use 6 to identify a slim drawer. Its 5-inch kit has a 6.28-inch overlay front.
+export const pantryFrontHeight = slot => slot === 6 ? 6.28 : 10;
+const drawerGap = 0.125;
+
+// Preserve the original BOM of saved plans even when newer clearance rules prevent re-saving.
+export function hasPantryParts(pantry, width) {
   if (!pantry || !Number.isInteger(pantry.shelves) || pantry.shelves < 0 ||
       pantry.shelves > 99 || !Array.isArray(pantry.drawers) || pantry.drawers.length > 11 ||
-      (pantry.drawers.length && ![24,30].includes(Number(width)))) return null;
-  if (pantry.drawers.some(slot=>slot!==6 && slot!==10)) return null;
+      (pantry.drawers.length && ![24,30].includes(Number(width)))) return false;
+  return pantry.drawers.every(slot=>slot===6 || slot===10);
+}
+
+export function pantryLayout(pantry, width) {
+  if (!hasPantryParts(pantry,width)) return null;
   const thickness = .75;
   const middle = 36 - thickness / 2;
   const top = 72 - thickness;
@@ -16,10 +25,13 @@ export function pantryLayout(pantry, width) {
   const drawers = [];
   let bay = bays[0];
   for (const slot of pantry.drawers) {
-    if (bay.start + slot > bay.end) bay = bays[1];
-    if (bay.start + slot > bay.end) return null;
-    drawers.push({ centerY: bay.start + slot / 2, height: slot, label: slot === 6 ? 'Slim drawer' : 'Deep drawer' });
-    bay.start += slot;
+    const height = pantryFrontHeight(slot);
+    const fits = b => b.start + drawerGap + height + drawerGap <= b.end;
+    if (!fits(bay)) bay = bays[1];
+    if (!fits(bay)) return null;
+    const bottom = bay.start + drawerGap;
+    drawers.push({ centerY: bottom + height / 2, height, label: slot === 6 ? 'Slim drawer' : 'Deep drawer' });
+    bay.start = bottom + height;
   }
   // The adjustable board over the toe kick uses the first included shelf.
   const gap = b => (b.end - b.start - thickness * b.count) / (b.count + 1);
@@ -75,7 +87,7 @@ export function pantryParts(modules, records) {
       const record = records.find(r=>r.sku?.toUpperCase()===sku);
       if (!(Number(record?.price)>0)) { ready = false; continue; }
       rows.set(sku,{ sku, width, type, pantryAuto:true, quantity: quantity + (rows.get(sku)?.quantity || 0),
-        price:Number(record.price), name: `${width}″ ${name}${type==='smallDrawer'?' (6″)':type==='largeDrawer'?' (10″)':''}`,
+        price:Number(record.price), name: `${width}″ ${name}${type==='smallDrawer'?' (5″ kit, 6.28″ front)':type==='largeDrawer'?' (10″)':''}`,
         productUrl: record.shopifyActive === false ? '' : 'https://closetswarehouse.com/products/' + (record.shopifyHandle || sku).toLowerCase() });
     }
   }

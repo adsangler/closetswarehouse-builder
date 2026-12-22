@@ -79,7 +79,9 @@ export function buildPickList(materials = [], towerCount = 0) {
     }
     if (!part.sku && part.category === 'Toe kicks' && part.name === 'Toe-kick bracket') return { ...part, category: 'Hardware' };
     const sku = String(part.sku || '').toUpperCase();
-    if (isDrawerKit(part)) return { ...part, details: 'Assembled drawer. Pick both tracks and their Euro screws separately.' };
+    if (isDrawerKit(part)) return { ...part,
+      name: /^DRK-(24|30)-5-13-W$/.test(sku) ? part.name?.replace(' x 6" x 13"', ' x 5" x 13"') : part.name,
+      details: 'Assembled drawer. Pick both tracks and their Euro screws separately.' };
     if (sku.startsWith('TKK-')) return { ...part, category: 'Toe kicks', name: String(part.name || sku).replace(/toe-kick kit/i, 'Toe-kick board'), details: 'Board only. Brackets and euro screws are listed separately.' };
     if (sku.startsWith('PIN-')) return { ...part, category: 'Shelf pins' };
     return { ...part };

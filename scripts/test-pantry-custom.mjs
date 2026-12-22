@@ -79,3 +79,34 @@ test('custom pantry survives quote normalization, warehouse print and public lay
   const saved=decodePlanPayload(new URL(summary.plannerUrl).searchParams.get('plan'));
   assert.deepEqual(saved.modules[0].pantry,modules[0].pantry);
 });
+
+for (const width of [24,30]) for (const walk of [false,true]) {
+  test((walk?'walk':'reach')+' pantry '+width+' mixed drawer clearance and printed mounting hardware',()=>{
+    const modules=[tower(width,2,[10,6,10,6,10]),tower(24,2)];
+    const room={backHeight:72,leftHeight:72};
+    const runs={back:[modules[0]],left:[modules[1]]};
+    const {drawers,shelves}=pantryLayout(modules[0].pantry,width);
+    assert.deepEqual(drawers.map(d=>d.height),[10,6.28,10,6.28,10]);
+    assert.equal(drawers.filter(d=>d.centerY<36).length,3);
+    for (const d of drawers) {
+      const lo=d.centerY-d.height/2, hi=d.centerY+d.height/2;
+      for (const s of shelves) assert.ok(hi+.125<=s.y+1e-8 || lo>=s.y+.75+.125-1e-8);
+      for (const other of drawers) if (d!==other)
+        assert.ok(Math.abs(d.centerY-other.centerY)>=(d.height+other.height)/2+.125-1e-8);
+    }
+    const materials=walk?buildDetailedWalkInParts(room,runs):buildDetailedReachInParts(modules,72);
+    const extraParts=materials.filter(p=>p.sku.startsWith('DRK-')).map(p=>({...p,pantryAuto:true}));
+    for (const saved of [materials,[]]) {
+      const quote=normalizeQuoteSubmission({modules,height:72,extraParts,materials:saved,
+        ...(walk?{room,runs,planType:'walk-in'}:{planType:'reach-in'})});
+      const html=renderPrintablePlan({record:{quote}});
+      const rows=[...html.matchAll(/<tr>\s*<td>(\d+)<\/td>\s*<td>([^<]*)<\/td>\s*<td>([^<]*)<\/td>/g)];
+      for (const [key,n] of [['DRK-'+width+'-5-13-W',2],['DRK-'+width+'-10-13-W',3],
+        ['Left drawer track',5],['Right drawer track',5],['Euro screw',36]]) {
+        assert.deepEqual(rows.filter(r=>(r[2]||r[3])===key).map(r=>Number(r[1])),[n]);
+      }
+      assert.match(html,/16 for toe kicks\. 20 for drawer tracks \(2 per track\)/);
+      assert.doesNotMatch(html,/Slim drawer kit .*? x 6&quot;/);
+    }
+  });
+}

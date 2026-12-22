@@ -66,13 +66,11 @@ export function buildTowerLayout(drawing, tower) {
   const drawers = [];
 
   if (tower.code === 'PN2D') {
-    const pantryDeck = 16.125;
-    return {
-      shelves: [{ y: bottomShelf, fixed: false }, { y: pantryDeck, fixed: false },
-        { y: 36 - panelThickness / 2, fixed: true }, { y: topShelf, fixed: true }],
-      rods, drawers: [{ label: 'Slim drawer', centerY: 8.375, height: 5 },
-        { label: 'Slim drawer', centerY: 13.5, height: 5 }], drawerDeck: pantryDeck,
-    };
+    const layout = pantryLayout({shelves:1, drawers:[6,6]}, 24);
+    const last = layout.drawers.at(-1);
+    const drawerDeck = last.centerY + last.height / 2 + 0.125;
+    layout.shelves.splice(1, 0, {y:drawerDeck, fixed:false});
+    return { ...layout, drawerDeck };
   }
 
   if (tower.code === 'FR') {

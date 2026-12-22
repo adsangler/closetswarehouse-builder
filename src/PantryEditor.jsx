@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { pantryLayout, pantryParts, fitPantry } from './pantry.js';
+import { pantryFrontHeight, pantryLayout, pantryParts, fitPantry } from './pantry.js';
 
 export function usePantryParts(modules, manual) {
   const [records,setRecords] = useState([]);
@@ -97,7 +97,7 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
     const more=h?{shelves,drawers:[...drawers,h]}:{shelves:quantity+1,drawers};
     const less=h?{shelves,drawers:drawers.filter((_,k)=>k!==drawers.lastIndexOf(h))}:{shelves:shelves-1,drawers};
     return <div className="flex items-center justify-between gap-1 py-1">
-      <div className="font-bold">{label}<p className="text-xs font-normal text-stone-600">{h?h+'″ high':'First 2 included'}</p></div>
+      <div className="font-bold">{label}<p className="text-xs font-normal text-stone-600">{h?pantryFrontHeight(h)+'″ front':'First 2 included'}</p></div>
       <div className="flex items-center gap-2">
         <button type="button" aria-label={'Remove '+label} className={button} disabled={h ? !quantity : quantity <= 1} onClick={()=>edit({pantry:less})}>−</button>
         <strong aria-live="polite" className="w-5 text-center">{quantity}</strong>
