@@ -22,3 +22,17 @@ test('toe-kick includes eight euro screws and preserves non-hardware pricing beh
  data.parts[0].fields['Item Code']='OTHER';
  assert.equal(buildResolvedParts(data)[0].resolved.cost,5.3);
 });
+
+test('a shared screw row supplies four Euro screws per drawer at both widths',()=>{
+  const parts=['24','30'].map(id=>({id,fields:{'Item Code':'DRK-'+id+'-5-13-W','Total Cost':20,retail_price:44}}));
+  const components=[{id:'euro',fields:{'Component Name':'Euro Screw',Cost:0.02,Price:0.04}}];
+  const partComponents=[{fields:{Part:['24','30'],Component:['euro'],'Component Quantity':4}}];
+  for(const {resolved:r} of buildResolvedParts({parts,components,partComponents})){
+    assert.equal(r.components.length,1);
+    assert.equal(r.components[0].quantity,4);
+    assert.equal(r.componentCost,0.08);
+    assert.equal(r.componentPrice,0.16);
+    assert.equal(r.cost,20);
+    assert.equal(r.price,44);
+  }
+});

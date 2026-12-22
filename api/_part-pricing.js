@@ -104,10 +104,10 @@ export function buildResolvedParts({ parts, components, partComponents }) {
   const linksByPartId = new Map();
 
   (partComponents || []).forEach((linkRecord) => {
-    const partRecord = lookupRecord(parts, getPartRef(linkRecord.fields));
+    const parentRefs = getPartRef(linkRecord.fields);
     const componentRecord = lookupRecord(components, getComponentRef(linkRecord.fields));
 
-    if (!partRecord || !componentRecord) {
+    if (!componentRecord) {
       return;
     }
 
@@ -126,7 +126,11 @@ export function buildResolvedParts({ parts, components, partComponents }) {
       extendedPrice: roundMoney(quantity * componentPrice),
     };
 
-    linksByPartId.set(partRecord.id, [...(linksByPartId.get(partRecord.id) || []), item]);
+    // A shared Airtable link specifies the quantity for each parent part.
+    for (const ref of new Set([].concat(parentRefs || []))) {
+      const parent = lookupRecord(parts, ref);
+      if (parent) linksByPartId.set(parent.id, [...(linksByPartId.get(parent.id) || []), { ...item }]);
+    }
   });
 
   return (parts || []).map((part) => {
