@@ -206,7 +206,7 @@ const styles = `
 `;
 
 function planTitle({ type, length, towerCount, price }) {
-  return `${type} closet Â· ${inches.format(length)} in total closet width Â· ${towerCount} ${towerCount === 1 ? 'tower' : 'towers'} Â· ${price === null ? 'Price unavailable' : money.format(price)}`;
+  return `${type} closet \u00b7 ${inches.format(length)} in total closet width \u00b7 ${towerCount} ${towerCount === 1 ? 'tower' : 'towers'} \u00b7 ${price === null ? 'Price unavailable' : money.format(price)}`;
 }
 
 function planCard(plan, href, detail = false, lazy = false) {
@@ -416,7 +416,7 @@ export function createPublicPlansHandler(env = process.env, lookup = fetchPublis
         pageNumber < pageCount ? `<a href="${escapeHtml(pageUrl(pageNumber + 1))}" rel="next">Older plans</a>` : '',
       ].filter(Boolean).join(' ');
       return send(200, {
-        title: pageNumber === 1 ? 'Recent Plans' : `Recent Plans â€“ Page ${pageNumber}`, description,
+        title: pageNumber === 1 ? 'Recent Plans' : `Recent Plans \u2013 Page ${pageNumber}`, description,
         canonical: storefront && pageUrl(pageNumber),
         itemList: storefront ? pagePlans.map((plan) => link(plan.id)) : [],
         content: `<p>${intro}</p>
