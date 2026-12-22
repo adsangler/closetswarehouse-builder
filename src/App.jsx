@@ -810,7 +810,7 @@ function ToeKick({ drawing, photoMode = false }) {
 
   return (
     <>
-      {drawing.towers.filter(tower => !['PN', 'PN2D'].includes(tower.code)).map((tower) => {
+      {drawing.towers.map((tower) => {
         const towerCenterX = tower.bayX + tower.width / 2 - drawing.sceneCenterX;
 
         return (
@@ -1589,13 +1589,13 @@ function TechnicalDrawing({ drawing, room, compact = false, selection }) {
       </text>
       </>}
 
-      {!drawing.towers.every(tower => ['PN', 'PN2D'].includes(tower.code)) && <rect
+      <rect
         x={toX(0)}
         y={toY(toeKickHeight)}
         width={inch(drawing.assembledWidth)}
         height={inch(toeKickHeight)}
         className="fill-stone-200 stroke-stone-500"
-      />}
+      />
 
       {drawing.panelXs.map((atX, index) => (
         <Panel key={`drawing-panel-${index}-${atX}`} atX={atX} label={drawing.towers.every(tower => ['PN', 'PN2D'].includes(tower.code)) ? 'VD' : index === 0 ? 'VL' : index === drawing.panelXs.length - 1 ? 'VR' : 'VD shared'} />
@@ -1671,9 +1671,8 @@ function TechnicalDrawing({ drawing, room, compact = false, selection }) {
       </text>
 
       <Dimension y={drawing.height - panelThickness} label="top shelf" />
-      {layouts.some(({tower,layout})=>tower.pantry && !layout.bottomFixed) && <Dimension y={36} label="middle shelf" />}
-      {layouts.some(({layout})=>layout.bottomFixed) && <Dimension y={0} label="base shelf" />}
-      {layouts.some(({tower})=>!tower.pantry) && <Dimension y={toeKickHeight} label="bottom shelf" />}
+      {drawing.height === 72 && <Dimension y={36} label="fixed shelf" />}
+      <Dimension y={toeKickHeight} label={drawing.height === 72 ? 'adjustable shelf' : 'bottom shelf'} />
       </>}
     </svg>
   );
@@ -2690,7 +2689,7 @@ function getExtraPartSku(type, width) {
 function AddPartsCard({ items, onChange, plannedWidths }) {
   const options = {
     shelf: { label: 'Adjustable shelf', widths: [18, 21, 24, 30] },
-    toeKick: { label: 'Toe kick kit (optional for 72″ towers)', widths: [21] },
+    toeKick: { label: 'Extra toe kick kit', widths: [21] },
     rod: { label: 'Rod kit', widths: [18, 24, 30] },
     filler84: { label: 'Filler panel — 3″ wide × 84″ high', widths: [0] },
     filler96: { label: 'Filler panel — 3″ wide × 96″ high', widths: [0] },
@@ -3888,8 +3887,8 @@ export default function App({ internalRenderer = false }) {
   const [regularBay, setRegularBay] = useState(null);
   const [plannerPreviewMode, setPlannerPreviewMode] = useState(Number(plannerHeight)===72 ? 'plan' : 'front');
   const [plannerModules, setPlannerModules] = useState(() => requestedPlanModules || []);
-  const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedReachInPlan?.extraParts) ? requestedReachInPlan.extraParts.filter(item=>!item.pantryAuto) : []);
-  const {extraParts, pantryReady, toeKit} = usePantryParts(plannerModules,manualParts);
+  const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedReachInPlan?.extraParts) ? requestedReachInPlan.extraParts.filter(item=>!item.pantryAuto && !(item.sku==='TKK-21-5-W' && item.name==='21″ toe kick kit')) : []);
+  const {extraParts, pantryReady} = usePantryParts(plannerModules,manualParts);
   const [plannerStep, setPlannerStep] = useState('design');
 
   useEffect(() => {
@@ -4619,7 +4618,7 @@ export default function App({ internalRenderer = false }) {
                       <ReachInClosetDetailsSummary planDetails={plannerPlanDetails} moduleCount={plannerModules.length} embedded />
                     </section>
                   )}
-                  {Number(plannerHeight)===72 ? <PantryOptions items={manualParts} onChange={setExtraParts} modules={plannerModules} toeKit={toeKit} /> : <AddPartsCard items={manualParts} onChange={setExtraParts} plannedWidths={[...new Set(plannerModules.map((module) => Number(module.width)))]} />}
+                  {Number(plannerHeight)===72 ? <PantryOptions items={manualParts} onChange={setExtraParts} /> : <AddPartsCard items={manualParts} onChange={setExtraParts} plannedWidths={[...new Set(plannerModules.map((module) => Number(module.width)))]} />}
                   <MatchPanel
         setRoomName={setRoomName}
                     evaluation={plannerEvaluation}

@@ -39,9 +39,9 @@ function getDrawerBounds(drawers) {
 }
 
 export function buildTowerLayout(drawing, tower) {
-  if (tower.code === 'PN' && drawing.height === 72 && tower.pantry) {
-    const layout = pantryLayout(tower.pantry, tower.width);
-    if (layout) return layout;
+  if (tower.code === 'PN' && drawing.height === 72) {
+    const layout = pantryLayout(tower.pantry || {shelves:2, drawers:[]}, tower.width);
+    return layout || pantryLayout({shelves:2, drawers:[]}, 24);
   }
   const topShelf = drawing.height - panelThickness;
   const bottomShelf = toeKickHeight;
@@ -68,8 +68,8 @@ export function buildTowerLayout(drawing, tower) {
   if (tower.code === 'PN2D') {
     const pantryDeck = 16.125;
     return {
-      shelves: [{ y: bottomShelf, fixed: true }, { y: pantryDeck, fixed: false },
-        { y: (pantryDeck + panelThickness + topShelf) / 2, fixed: false }, { y: topShelf, fixed: true }],
+      shelves: [{ y: bottomShelf, fixed: false }, { y: pantryDeck, fixed: false },
+        { y: 36 - panelThickness / 2, fixed: true }, { y: topShelf, fixed: true }],
       rods, drawers: [{ label: 'Slim drawer', centerY: 8.375, height: 5 },
         { label: 'Slim drawer', centerY: 13.5, height: 5 }], drawerDeck: pantryDeck,
     };

@@ -1,38 +1,41 @@
 // Empty customization is distinct from an older saved PN kit with no pantry field.
-export const emptyPantry = () => ({ shelves: 0, drawers: [] });
+export const emptyPantry = () => ({ shelves: 2, drawers: [] });
 
 export function pantryLayout(pantry, width) {
   if (!pantry || !Number.isInteger(pantry.shelves) || pantry.shelves < 0 ||
       pantry.shelves > 99 || !Array.isArray(pantry.drawers) || pantry.drawers.length > 11 ||
       (pantry.drawers.length && ![24,30].includes(Number(width)))) return null;
   if (pantry.drawers.some(slot=>slot!==6 && slot!==10)) return null;
-  const stackHeight = pantry.drawers.reduce((sum,h)=>sum+h,0);
   const thickness = .75;
-  const top = 72 - thickness;
   const middle = 36 - thickness / 2;
-  const bottomFixed = stackHeight > middle;
-  let base = bottomFixed ? thickness : 0;
-  if (base + stackHeight > top) return null;
+  const top = 72 - thickness;
+  const bays = [
+    { start: 5 + thickness, end: middle, count: 0 },
+    { start: middle + thickness, end: top, count: 0 },
+  ];
   const drawers = [];
+  let bay = bays[0];
   for (const slot of pantry.drawers) {
-    drawers.push({ centerY: base + slot / 2, height: slot, label: slot === 6 ? 'Slim drawer' : 'Deep drawer' });
-    base += slot;
+    if (bay.start + slot > bay.end) bay = bays[1];
+    if (bay.start + slot > bay.end) return null;
+    drawers.push({ centerY: bay.start + slot / 2, height: slot, label: slot === 6 ? 'Slim drawer' : 'Deep drawer' });
+    bay.start += slot;
   }
-  const regions = bottomFixed
-    ? [{ y: base, h: top-base, n: 0 }]
-    : [{ y: base, h: middle-base, n: 0 }, { y: middle+thickness, h: top-middle-thickness, n: 0 }];
-  const gap = r => (r.h - .75 * r.n) / (r.n + 1);
-  for (let i = 0; i < pantry.shelves; i++) {
-    const region = regions.reduce((a,b)=>gap(a)>gap(b)?a:b);
-    region.n++;
-    if (gap(region) + .75 < 32 / 25.4) return null;
+  // The adjustable board over the toe kick uses the first included shelf.
+  const gap = b => (b.end - b.start - thickness * b.count) / (b.count + 1);
+  for (let i = 1; i < pantry.shelves; i++) {
+    const target = gap(bays[0]) > gap(bays[1]) ? bays[0] : bays[1];
+    target.count++;
+    if (gap(target) + thickness < 32 / 25.4) return null;
   }
-  const shelves = regions.flatMap(r => [
-    ...Array.from({ length: r.n }, (_, i) => ({ y: r.y + gap(r) * (i+1) + i*.75, fixed: false })),
-    { y: r.y + r.h, fixed: true },
-  ]);
-  if (bottomFixed) shelves.unshift({y:0,fixed:true});
-  return { shelves, drawers, rods: [], bottomFixed };
+  const shelves = [{ y: 5, fixed: false }];
+  for (const b of bays) {
+    for (let i = 1; i <= b.count; i++) {
+      shelves.push({ y: b.start + gap(b)*i + thickness*(i-1), fixed: false });
+    }
+    shelves.push({ y: b.end, fixed: true });
+  }
+  return { shelves, drawers, rods: [] };
 }
 
 export function fitPantry(space, left = 0, right = 0) {

@@ -189,9 +189,19 @@ function normalizeStructuralHardware(materials = [], modules = [], defaultHeight
 function getPrintableMaterials(quote = {}, modules = [], isWalkIn = false) {
   const savedMaterials = Array.isArray(quote.materials) ? quote.materials : [];
   if (savedMaterials.length) {
-    return buildPickList(normalizeStructuralHardware(savedMaterials, modules, quote.height || quote.planDetails?.height || quote.room?.height), modules.length, {
-      toeKickCount: modules.length ? modules.filter(module => Number(module.height) !== 72 && !['PN', 'PN2D'].includes(module.code || module.configCode)).length : undefined,
-    });
+    const normalized = normalizeStructuralHardware(savedMaterials, modules, quote.height || quote.planDetails?.height || quote.room?.height);
+    const kicks = new Map();
+    for (const module of modules) {
+      if (!Number(module.width)) continue;
+      const sku = 'TKK-' + Number(module.width) + '-5-W';
+      kicks.set(sku, (kicks.get(sku) || 0) + 1);
+    }
+    for (const [sku, quantity] of kicks) {
+      const board = normalized.find(p => p.sku === sku && !/^added parts$/i.test(p.category));
+      if (board) board.quantity = quantity;
+      else normalized.push({ sku, quantity, category: 'Toe kicks', name: 'Toe-kick board' });
+    }
+    return buildPickList(normalized, modules.length);
   }
 
   const materials = isWalkIn

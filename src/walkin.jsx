@@ -1553,9 +1553,9 @@ function getDrawerBounds(drawers) {
 }
 
 function buildWalkInTowerLayout(height, code, module) {
-  if (height===72 && code==='PN' && module?.pantry) {
-    const layout = pantryLayout(module.pantry,module.width);
-    if (layout) return layout;
+  if (height===72 && code==='PN') {
+    const layout = pantryLayout(module?.pantry || {shelves:2, drawers:[]},module?.width);
+    return layout || pantryLayout({shelves:2, drawers:[]}, 24);
   }
   const topShelf = height - panelThickness;
   const bottomShelf = toeKickHeight;
@@ -1676,7 +1676,7 @@ function WallElevation({wall, height, runLength, segments, toX, toY, inch, inter
   if (!segments.length) return null;
   const panelXs = [0, ...segments.slice(1).map((segment) => segment.start - panelThickness), runLength - panelThickness];
   return <>
-  {height !== 72 && <rect x={toX(0)} y={toY(toeKickHeight)} width={inch(runLength)} height={inch(toeKickHeight)} className="fill-stone-200 stroke-stone-500" />}
+  {<rect x={toX(0)} y={toY(toeKickHeight)} width={inch(runLength)} height={inch(toeKickHeight)} className="fill-stone-200 stroke-stone-500" />}
   {panelXs.map((x, index) => (
     <rect
       key={`${wall}-panel-${index}`}
@@ -2055,7 +2055,7 @@ function WalkInModule3D({ module, height }) {
         />
       ))}
 
-      {height !== 72 && <WalkInBoxPart position={[0, toeKickHeight / 2, toeKickPanelZ]} scale={[width, toeKickHeight, panelThickness]} material={edgeMaterial} />}
+      {<WalkInBoxPart position={[0, toeKickHeight / 2, toeKickPanelZ]} scale={[width, toeKickHeight, panelThickness]} material={edgeMaterial} />}
 
       {layout.rods.map((rod, rodIndex) => {
         const rodLength = Math.max(1, width - 2.4);
@@ -2426,7 +2426,7 @@ function WalkIn3DPreview({ room, runs, corners, evaluation, compact = false, thu
 
       return (
         <g>
-          {actualHeight !== 72 && faceRect(0.04, 0, 0.96, toDisplayY(toeKickHeight), '#e8dfd2', '#9a6a4a')}
+          {faceRect(0.04, 0, 0.96, toDisplayY(toeKickHeight), '#e8dfd2', '#9a6a4a')}
           {layout.shelves.map(shelfBoard)}
           {layout.rods.map((item, index) => rod(toDisplayY(item.y), index))}
           {layout.drawers.map((drawer, index) => {
@@ -2651,7 +2651,7 @@ function buildWalkInMaterials(runs) {
 
   return [
     { label: 'Vertical panels', quantity: allModules.length + Object.values(runs).filter((modules) => modules.length > 0).length },
-    { label: 'Toe kicks', quantity: allModules.filter(module => module.code !== 'PN').length },
+    { label: 'Toe kicks', quantity: allModules.length },
     { label: 'Wall runs', quantity: Object.values(runs).filter((modules) => modules.length > 0).length },
     { label: 'Towers', quantity: allModules.length },
   ];
@@ -3044,7 +3044,7 @@ function getExtraPartSku(type, width) {
 function AddPartsCard({ items, onChange, plannedWidths, priceUnlocked }) {
   const options = {
     shelf: { label: 'Adjustable shelf', widths: [18, 21, 24, 30] },
-    toeKick: { label: 'Toe kick kit (optional for 72″ towers)', widths: [21] },
+    toeKick: { label: 'Extra toe kick kit', widths: [21] },
     rod: { label: 'Rod kit', widths: [18, 24, 30] },
     filler84: { label: 'Filler panel — 3″ wide × 84″ high', widths: [0] },
     filler96: { label: 'Filler panel — 3″ wide × 96″ high', widths: [0] },
@@ -3153,7 +3153,7 @@ function AddPartsCard({ items, onChange, plannedWidths, priceUnlocked }) {
   );
 }
 
-function SummaryPanel({ pantryOnly,toeKit,manualParts, setRoomName, room, corners, runs, evaluation, pricing, extraParts, setExtraParts, isCatalogReady }) {
+function SummaryPanel({ pantryOnly,manualParts, setRoomName, room, corners, runs, evaluation, pricing, extraParts, setExtraParts, isCatalogReady }) {
   const [customer, setCustomer] = useState(getPlannerContact);
   const [hasKnownContact, setHasKnownContact] = useState(hasPlannerContact);
   const [priceUnlocked, setPriceUnlocked] = useState(false);
@@ -3316,7 +3316,7 @@ function SummaryPanel({ pantryOnly,toeKit,manualParts, setRoomName, room, corner
 
         </div>
       )}
-      {pantryOnly ? <PantryOptions items={manualParts} onChange={setExtraParts} modules={Object.values(runs).flat()} toeKit={toeKit} /> : <AddPartsCard items={manualParts} onChange={setExtraParts} plannedWidths={[...new Set(Object.values(runs).flat().map((module) => Number(module.width)))]} priceUnlocked={priceUnlocked} />}
+      {pantryOnly ? <PantryOptions items={manualParts} onChange={setExtraParts} /> : <AddPartsCard items={manualParts} onChange={setExtraParts} plannedWidths={[...new Set(Object.values(runs).flat().map((module) => Number(module.width)))]} priceUnlocked={priceUnlocked} />}
       {!priceUnlocked && (
         <form className="mt-3 rounded border border-stone-200 bg-white p-3" onSubmit={submitForVerification}>
           <h3 className="text-sm font-bold text-stone-950">Save your plan and see the price</h3>
@@ -3388,8 +3388,8 @@ function WalkInPlanner() {
     rightReturn: Boolean(requestedPlan?.runs?.rightReturn?.length),
   });
   const [productCatalog, setProductCatalog] = useState([]);
-  const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedPlan?.extraParts) ? requestedPlan.extraParts.filter(item=>!item.pantryAuto) : []);
-  const {extraParts, pantryReady, toeKit} = usePantryParts(useMemo(()=>Object.values(runs).flat(),[runs]),manualParts);
+  const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedPlan?.extraParts) ? requestedPlan.extraParts.filter(item=>!item.pantryAuto && !(item.sku==='TKK-21-5-W' && item.name==='21″ toe kick kit')) : []);
+  const {extraParts, pantryReady} = usePantryParts(useMemo(()=>Object.values(runs).flat(),[runs]),manualParts);
   const [catalogReady, setCatalogReady] = useState(false);
   const evaluation = useMemo(() => evaluatePlan(room, corners, runs), [room, corners, runs]);
   const roomEvaluation = useMemo(() => evaluateRoomStep(room), [room]);
@@ -3739,7 +3739,7 @@ function WalkInPlanner() {
           <div className="space-y-3">
             <WallRunsSummary room={room} evaluation={evaluation} />
             <ValidationPanel evaluation={evaluation} />
-            <SummaryPanel pantryOnly={visibleWalls.every(wall=>getWallHeight(room,wall)===72)} toeKit={toeKit} manualParts={manualParts} setRoomName={setRoomName} room={room} corners={corners} runs={runs} evaluation={evaluation} pricing={pricing} extraParts={extraParts} setExtraParts={setExtraParts} isCatalogReady={catalogReady} />
+            <SummaryPanel pantryOnly={visibleWalls.every(wall=>getWallHeight(room,wall)===72)} manualParts={manualParts} setRoomName={setRoomName} room={room} corners={corners} runs={runs} evaluation={evaluation} pricing={pricing} extraParts={extraParts} setExtraParts={setExtraParts} isCatalogReady={catalogReady} />
           </div>
         </aside>
       </section>

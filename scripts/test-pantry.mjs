@@ -12,7 +12,7 @@ for(const width of [18,21,24,30]) test(`${width}-inch pantry uses divider ends a
   const parts=buildDetailedReachInParts([{code:'PN',width}],72);
   assert.equal(parts.find(p=>p.sku==='VD-14-72-W').quantity,2);
   assert.ok(!parts.some(p=>/^V[LR]-/.test(p.sku)));
-  assert.ok(!parts.some(p=>/^TKK-/.test(p.sku)));
+  assert.equal(parts.find(p=>p.sku==='TKK-'+width+'-5-W').quantity,1);
   assert.equal(parts.find(p=>p.sku===`FS-${width}-14-W`).quantity,2);
   assert.equal(parts.find(p=>p.sku===`SH-${width}-14-W`).quantity,2);
   assert.equal(parts.find(p=>p.sku==='PIN-20-S').quantity,1);
@@ -26,26 +26,27 @@ test('24+24 pantry with two slim drawers retains shelves and shares divider',()=
   assert.deepEqual(getTowerPartCounts('PN2D',72),{fixedShelves:2,adjustableShelves:2,rods:0,smallDrawers:2,largeDrawers:0});
   const parts=buildDetailedReachInParts(modules,72);
   for(const [sku,qty] of [['VD-14-72-W',3],['FS-24-14-W',4],['SH-24-14-W',4],['DRK-24-5-13-W',2],['PIN-20-S',1]])assert.equal(parts.find(p=>p.sku===sku)?.quantity,qty);
-  assert.ok(!parts.some(p=>/^TKK-|^V[LR]-|^DRK-24-10/.test(p.sku)));
+  assert.ok(!parts.some(p=>/^V[LR]-|^DRK-24-10/.test(p.sku)));
   const html=renderPrintablePlan({record:{quote:{height:72,modules,materials:parts},quoteId:'PN2D-TEST'}});
   assert.match(html,/DRK-24-5-13-W/);
-  assert.doesNotMatch(html,/2 toe-kick brackets/);
+  assert.match(html,/TKK-24-5-W/);
 });
 for(const widths of [[18,18],[18,18,18],[24,18,24],[24,24,24],[30,30]]) test(`connected pantry ${widths.join('+')} has shared panels, correct shelves, and pin packs`,()=>{
   const parts=buildDetailedReachInParts(widths.map(width=>({code:'PN',width})),72);
   assert.equal(parts.find(p=>p.sku==='VD-14-72-W').quantity,widths.length+1);
-  assert.ok(!parts.some(p=>/^V[LR]-|^TKK-/.test(p.sku)));
+  assert.ok(!parts.some(p=>/^V[LR]-/.test(p.sku)));
   for(const width of new Set(widths)) for(const prefix of ['FS','SH']) {
     assert.equal(parts.find(p=>p.sku===`${prefix}-${width}-14-W`).quantity,widths.filter(w=>w===width).length*2);
   }
   assert.equal(parts.find(p=>p.sku==='PIN-20-S').quantity,Math.ceil(widths.length*8/20));
 });
-test('saved and reconstructed pantry pick lists retain divider ends and no toe-kick hardware',()=>{
+test('saved and reconstructed pantry pick lists retain divider ends and toe-kick hardware',()=>{
   const modules=[{code:'PN',width:24,label:'Pantry'}];
-  for(const materials of [[],buildDetailedReachInParts(modules,72)]) {
+  for(const materials of [[],buildDetailedReachInParts(modules,72),buildDetailedReachInParts(modules,72).filter(p=>!p.sku.startsWith("TKK-"))]) {
     const html=renderPrintablePlan({record:{quote:{height:72,modules,materials},quoteId:'PANTRY-TEST'}});
     assert.match(html,/VD-14-72-W/);
     assert.match(html,/SH-24-14-W/);
-    assert.doesNotMatch(html,/VL-14|VR-14|TKK-|2 toe-kick brackets/);
+    assert.doesNotMatch(html,/VL-14|VR-14/);
+    assert.match(html,/TKK-24-5-W/);
   }
 });

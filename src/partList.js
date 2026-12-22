@@ -104,7 +104,7 @@ export function buildDetailedReachInParts(modules = [], height = 84) {
 
     addPart(parts, `FS-${width}-14-W`, `Fixed shelf ${width}" x 14"`, counts.fixedShelves, code === 'HS' ? `Fixed shelves for ${width}" HS bays: top frame and shelf directly below the hanging section.` : `Fixed shelves for ${width}" bays.`, 'Shelves');
     addPart(parts, `SH-${width}-14-W`, `Adjustable shelf ${width}" x 14"`, counts.adjustableShelves, code === 'HS' ? `Adjustable shelves for ${width}" HS bays: lower shelves including the bottom shelf above the toe kick.` : `Adjustable shelves for ${width}" bays.`, 'Shelves');
-    if (!['PN', 'PN2D'].includes(code)) addPart(parts, `TKK-${width}-5-W`, `Toe-kick kit ${width}" x 5"`, 1, 'Toe-kick kit for this tower bay.', 'Kits');
+    addPart(parts, `TKK-${width}-5-W`, `Toe-kick kit ${width}" x 5"`, 1, 'Toe-kick kit for this tower bay.', 'Kits');
     addPart(parts, `RK-${width}-S`, `Rod kit ${width}"`, counts.rods, 'Complete hanging rod kit with one rod and one pair of rod brackets.', 'Kits');
     addPart(parts, `DRK-${width}-5-13-W`, code === "PN" ? `Slim drawer kit ${width}" x 6" x 13"` : `Small drawer kit ${width}" x 5" x 13"`, counts.smallDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
     addPart(parts, `DRK-${width}-10-13-W`, `Large drawer kit ${width}" x 10" x 13"`, counts.largeDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
@@ -113,14 +113,13 @@ export function buildDetailedReachInParts(modules = [], height = 84) {
   addPart(parts, 'WLB-S-1', 'Wall bracket kit', towerCount * 2, 'Includes one L-bracket and one closet-connection screw. Wall fastener or anchor is not included; use the appropriate fastener for the wall type. Two kits per tower section.', 'Kits');
   addPart(parts, 'CAMKIT-10-W', 'Camfix and cam-screw kit, 10 pairs', Math.ceil((towerCount * 9) / 10), `${towerCount * 2 * 4} connector pairs required for ${towerCount * 2} fixed shelves, plus ${towerCount} spare pairs (one per tower).`, 'Hardware');
 
-  return buildPickList([...parts.values()], towerCount, { pantry });
+  return buildPickList([...parts.values()], towerCount);
 }
 
 export function buildDetailedWalkInParts(room = {}, runs = {}) {
   const parts = new Map();
   let towerCount = 0;
 
-  let toeKickCount = 0;
   planWalls.forEach((wall) => {
     const modules = Array.isArray(runs[wall]) ? runs[wall] : [];
     const heightKey = wallHeightKeys[wall];
@@ -133,7 +132,6 @@ export function buildDetailedWalkInParts(room = {}, runs = {}) {
     if (towerHeight === 72) {
       addPart(parts, 'VD-14-72-W', 'Pantry divider panel 14" x 72"', modules.length + 1, 'Divider panels on all sides, including outer ends.', 'Panels');
     } else {
-      toeKickCount += modules.length;
       addPart(parts, `VL-14-${towerHeight}-W`, `Left vertical panel 14" x ${towerHeight}"`, 1, `${wallLabels[wall]} outer left side panel.`, 'Panels');
       addPart(parts, `VR-14-${towerHeight}-W`, `Right vertical panel 14" x ${towerHeight}"`, 1, `${wallLabels[wall]} outer right side panel.`, 'Panels');
       addPart(parts, `VD-14-${towerHeight}-W`, `Shared divider panel 14" x ${towerHeight}"`, Math.max(0, modules.length - 1), `${wallLabels[wall]} shared dividers between connected towers.`, 'Panels');
@@ -146,7 +144,7 @@ export function buildDetailedWalkInParts(room = {}, runs = {}) {
 
       addPart(parts, `FS-${width}-14-W`, `Fixed shelf ${width}" x 14"`, counts.fixedShelves, code === 'HS' ? `Fixed shelves for ${width}" HS bays: top frame and shelf directly below the hanging section.` : `Fixed shelves for ${width}" bays.`, 'Shelves');
       addPart(parts, `SH-${width}-14-W`, `Adjustable shelf ${width}" x 14"`, counts.adjustableShelves, code === 'HS' ? `Adjustable shelves for ${width}" HS bays: lower shelves including the bottom shelf above the toe kick.` : `Adjustable shelves for ${width}" bays.`, 'Shelves');
-      if (towerHeight !== 72) addPart(parts, `TKK-${width}-5-W`, `Toe-kick kit ${width}" x 5"`, 1, `Toe-kick kit for the ${wallLabels[wall].toLowerCase()} run.`, 'Kits');
+      addPart(parts, `TKK-${width}-5-W`, `Toe-kick kit ${width}" x 5"`, 1, `Toe-kick kit for the ${wallLabels[wall].toLowerCase()} run.`, 'Kits');
       addPart(parts, `RK-${width}-S`, `Rod kit ${width}"`, counts.rods, `${wallLabels[wall]} complete hanging rod kit with one rod and one pair of rod brackets.`, 'Kits');
       addPart(parts, `DRK-${width}-5-13-W`, code === "PN" ? `Slim drawer kit ${width}" x 6" x 13"` : `Small drawer kit ${width}" x 5" x 13"`, counts.smallDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
       addPart(parts, `DRK-${width}-10-13-W`, `Large drawer kit ${width}" x 10" x 13"`, counts.largeDrawers, 'Complete drawer kit with panels, rails, screws, and centered bar pull.', 'Kits');
@@ -156,5 +154,5 @@ export function buildDetailedWalkInParts(room = {}, runs = {}) {
   addPart(parts, 'WLB-S-1', 'Wall bracket kit', towerCount * 2, 'Includes one L-bracket and one closet-connection screw. Wall fastener or anchor is not included; use the appropriate fastener for the wall type. Two kits per tower section.', 'Kits');
   addPart(parts, 'CAMKIT-10-W', 'Camfix and cam-screw kit, 10 pairs', Math.ceil((towerCount * 9) / 10), `${towerCount * 2 * 4} connector pairs required for ${towerCount * 2} fixed shelves, plus ${towerCount} spare pairs (one per tower).`, 'Hardware');
 
-  return buildPickList([...parts.values()], towerCount, { toeKickCount });
+  return buildPickList([...parts.values()], towerCount);
 }

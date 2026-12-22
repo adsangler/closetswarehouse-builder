@@ -49,7 +49,7 @@ export function aggregatePartsBySku(parts) {
 
 const legacyHardwareCategories = new Set(['Tower hardware bags', 'Tower hardware kits']);
 
-export function buildPickList(materials = [], towerCount = 0, { pantry = false, toeKickCount } = {}) {
+export function buildPickList(materials = [], towerCount = 0) {
   const savedKitCount = materials
     .filter((part) => legacyHardwareCategories.has(part.category))
     .reduce((sum, part) => sum + (Number(part.quantity) || 0), 0);
@@ -57,7 +57,7 @@ export function buildPickList(materials = [], towerCount = 0, { pantry = false, 
   // A list with added parts can already contain the structural hardware rows.
   const savedToeKickScrews = materials.find(part => part.category === 'Toe kicks' && part.name === 'Toe-kick euro screw' && !part.sku);
   const savedToeKickBrackets = materials.find(part => ['Hardware', 'Toe kicks'].includes(part.category) && part.name === 'Toe-kick bracket' && !part.sku);
-  const kickCount = toeKickCount ?? (pantry ? 0 : total);
+  const kickCount = total;
   const toeKickScrews = total
     ? kickCount * euroScrewsPerToeKick
     : (Number(savedToeKickScrews?.quantity) || (Number(savedToeKickBrackets?.quantity) || 0) * euroScrewsPerToeKick / 2);

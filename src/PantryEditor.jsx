@@ -13,37 +13,15 @@ export function usePantryParts(modules, manual) {
   },[enabled]);
   return useMemo(()=>{
     const {rows,ready} = pantryParts(modules,records);
-    return {extraParts:[...manual,...rows], pantryReady:ready, toeKit:records.find(r=>r.sku==='TKK-21-5-W')};
+    return {extraParts:[...manual,...rows], pantryReady:ready};
   },[modules,records,manual]);
 }
 
-// Keep optional 21-inch kits and previously saved loose parts separate from tower quantities.
-export function PantryOptions({items, onChange, modules, toeKit}) {
-  const count = modules.filter(m=>m.code==='PN' && Number(m.width)===21).length;
-  const isKick = item=>item.sku==='TKK-21-5-W';
-  const qty = items.filter(isKick).reduce((n,item)=>n+Number(item.quantity),0);
-  const other = items.filter(item=>!isKick(item));
-  if (!count && !items.length) return null;
-  function setQty(n) {
-    if (!n) return onChange(other);
-    const kit=items.find(isKick) || {
-      type:'toeKick', width:21, sku:toeKit.sku, name:'21″ toe kick kit', price:Number(toeKit.price),
-      productUrl:toeKit.shopifyActive===false?'':'https://closetswarehouse.com/products/'+(toeKit.shopifyHandle||toeKit.sku).toLowerCase(),
-    };
-    onChange([...other,{...kit,quantity:n}]);
-  }
-  const button='min-h-11 min-w-11 rounded border border-stone-300 px-2 font-bold disabled:opacity-30';
+export function PantryOptions({items, onChange}) {
+  if (!items.length) return null;
+  const button='min-h-11 min-w-11 rounded border border-stone-300 px-2 font-bold';
   return <div className="grid gap-2 rounded bg-white p-3 text-sm">
-    {(count>0 || qty>0) && <div className="flex items-center justify-between gap-2">
-      <span>Optional 21″ toe kick kit</span>
-      <div className="flex items-center gap-2">
-        <button type="button" className={button} aria-label="Remove toe kick kit" disabled={!qty} onClick={()=>setQty(qty-1)}>−</button>
-        {qty}
-        <button type="button" className={button} aria-label="Add toe kick kit" disabled={qty>=count || !(Number(toeKit?.price)>0)} onClick={()=>setQty(qty+1)}>+</button>
-      </div>
-    </div>}
-    {qty>count && <p className="text-xs text-orange-800">More toe kick kits than 21″ towers are included in this plan.</p>}
-    {other.map((item,k)=><div className="flex items-center justify-between gap-2" key={k}>
+    {items.map((item,k)=><div className="flex items-center justify-between gap-2" key={k}>
       <span>{item.quantity} × {item.name || item.sku}</span>
       <button type="button" className={button} onClick={()=>onChange(items.filter(part=>part!==item))}>Remove</button>
     </div>)}
@@ -115,13 +93,13 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
   function move(d){const a=modules.slice();a.splice(i+d,0,...a.splice(i,1));commit(a)}
   function row(label,h){
     const {shelves,drawers}=current;
-    const quantity=h?drawers.filter(v=>v===h).length:shelves;
-    const more=h?{shelves,drawers:[...drawers,h]}:{shelves:shelves+1,drawers};
+    const quantity=h?drawers.filter(v=>v===h).length:Math.max(1,shelves);
+    const more=h?{shelves,drawers:[...drawers,h]}:{shelves:quantity+1,drawers};
     const less=h?{shelves,drawers:drawers.filter((_,k)=>k!==drawers.lastIndexOf(h))}:{shelves:shelves-1,drawers};
     return <div className="flex items-center justify-between gap-1 py-1">
       <div className="font-bold">{label}<p className="text-xs font-normal text-stone-600">{h?h+'″ high':'First 2 included'}</p></div>
       <div className="flex items-center gap-2">
-        <button type="button" aria-label={'Remove '+label} className={button} disabled={!quantity} onClick={()=>edit({pantry:less})}>−</button>
+        <button type="button" aria-label={'Remove '+label} className={button} disabled={h ? !quantity : quantity <= 1} onClick={()=>edit({pantry:less})}>−</button>
         <strong aria-live="polite" className="w-5 text-center">{quantity}</strong>
         <button type="button" aria-label={'Add '+label} className={button+' bg-orange-700 text-white'} disabled={(h>0 && !canDraw) || !pantryLayout(more,m.width)} onClick={()=>edit({pantry:more})}>+</button>
       </div>
@@ -131,7 +109,7 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
   const span = Math.max(showDoor ? Number(wallWidth) : space, used(modules), 1);
   const sliding = doorType==='sliding';
   const canDraw=m && m.width>=24 && allowed(modules,i);
-  const layout = current && pantryLayout(current,m.width);
+
   const fitsDrawer = h => pantryLayout({...current,drawers:[...current.drawers,h]},m.width);
   return <div className="min-w-0 bg-white p-1 text-sm sm:p-3" data-pantry-editor="">
     <div className="flex flex-wrap items-center justify-between gap-1">
@@ -164,6 +142,7 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
         return <button key={t.id} type="button" aria-label={'Tower '+(k+1)+', '+t.width+' inches'} aria-pressed={k===i} onClick={()=>{select(t.id);warn('')}} style={{flex:t.width}} className="pantry-bay">
           <span className="pantry-number">Tower {k+1}</span>
           <span className="pantry-case">
+          <span className="absolute bottom-0 left-0 w-full bg-stone-400" style={{height:5/72*100+'%'}}/>
           {layout?.shelves.map(s=><span key={s.y} className={'absolute left-0 w-full shadow pantry-board '+(s.fixed?'h-1 bg-white':'h-0.5 bg-stone-500')} style={{bottom:s.y/72*100+'%'}}/>)}
           {layout?.drawers.map(d=><span key={d.centerY} className="absolute left-0 flex w-full items-center justify-center border border-stone-300 bg-white" style={{height:d.height/72*100+'%',bottom:(d.centerY-d.height/2)/72*100+'%'}}><span className="h-0.5 w-4 bg-stone-600"/></span>)}
           </span><span className="pantry-width">{t.width}″</span>
@@ -205,6 +184,7 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
           })}
         </div>
       </div>
+      {current && !pantryLayout(current,m.width) && <p role="alert">This saved layout needs more space above the toe kick. Remove drawers or shelves to fit.</p>}
       {row('Adjustable shelf',0)}
       {(m.width>=24 || current.drawers.length>0) && <>{row('Slim drawer',6)}{row('Deep drawer',10)}</>}
       {!canDraw && <div role="status" className="my-2 rounded bg-amber-50 p-2 text-sm">
@@ -212,10 +192,9 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
         {modules.map((t,k)=>t.width>=24 && allowed(modules,k) && <button key={t.id} type="button" className="block min-h-11 font-bold underline" onClick={()=>{select(t.id);warn('')}}>Add drawers in Tower {k+1}</button>)}
       </div>}
       {canDraw && <div aria-live="polite" className="text-xs font-bold">
-        {layout?.bottomFixed && <p>The fixed shelf moved below the drawer stack.</p>}
         {!fitsDrawer(10) && <p>{fitsDrawer(6)?'Only a slim drawer fits now.':'No more drawers fit with this layout.'}</p>}
       </div>}
-      <p className="my-2 rounded bg-stone-100 p-2 text-xs"><b>Heights are adjustable.</b> Drawers stack from the bottom. Shelves spread evenly through the open space. Adjust drawer and shelf heights during installation.</p>
+      <p className="my-2 rounded bg-stone-100 p-2 text-xs"><b>Each tower includes a 5″ toe kick.</b> Fixed shelves sit at the top and 36″ midpoint. One of the two included adjustable shelves sits above the toe kick.</p>
       <p className="text-xs">Additional shelves and drawers are priced separately.</p>
     </>}
     <details open={!modules.length}><summary className="cursor-pointer font-bold">Add tower</summary>

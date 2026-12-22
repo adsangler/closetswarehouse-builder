@@ -39,7 +39,7 @@ function drawRun({ towers, height, wall }, x, y, cellWidth, cellHeight) {
     const pantry = tower.code === 'PN' || tower.code === 'PN2D';
     const layout = buildTowerLayout({ height: pantry ? 72 : height === 72 ? 84 : height }, { ...tower, bayX });
     parts.push(board(cursor, 0, 0, panel, height, depth));
-    if (!pantry) parts.push(board(bayX, 0, depth - 3, tower.width, kick, panel));
+    parts.push(board(bayX, 0, depth - 3, tower.width, kick, panel));
     for (const shelf of layout.shelves) {
       parts.push(board(bayX, shelf.y, 0, tower.width, panel, depth));
     }
