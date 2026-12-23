@@ -1,5 +1,5 @@
 import { getLayoutCode } from './partList.js';
-import { pantryLayout } from './pantry.js';
+import { pantryFrontHeight, pantryLayout } from './pantry.js';
 import { adjustableShelfCount, shelfTowerFixedShelves } from './shelfCounts.js';
 
 const panelThickness = 0.75;
@@ -44,6 +44,29 @@ export function buildTowerLayout(drawing, tower) {
   const layout = baseTowerLayout(drawing, tower);
   const parts = tower.additions;
   if (!parts || tower.code === 'PN') return layout;
+  if (tower.code === 'PN2D' && parts.drawers.length) {
+    const pantry = pantryLayout({shelves:2 + parts.shelves, drawers:[...parts.drawers].reverse().concat([6,6])}, tower.width);
+    return pantry || {...layout, overflow:true};
+  }
+  const extending = layout.drawers.length > 0 && parts.drawers.length > 0;
+  let shelfCount = parts.shelves;
+  const stack = getDrawerBounds(layout.drawers);
+  if (extending) {
+    if (Number(tower.width) < 24) return {...layout, overflow:true};
+    // Keep the board over the toe kick. Relocate interior adjustable shelves.
+    layout.shelves = layout.shelves.filter(shelf => {
+      if (shelf.fixed || shelf.y <= toeKickHeight || shelf.y >= stack.bottom) return true;
+      shelfCount++;
+      return false;
+    });
+    let bottom = stack.bottom;
+    for (const slot of parts.drawers) {
+      const height = pantryFrontHeight(slot);
+      bottom -= height + 0.125;
+      if (bottom < toeKickHeight + panelThickness + 0.125) return {...layout, overflow:true};
+      layout.drawers.push({height, centerY:bottom + height/2, label:slot === 6 ? 'Slim drawer' : 'Deep drawer'});
+    }
+  }
   const occupied = [
     ...layout.shelves.map(s => [s.y, s.y + panelThickness]),
     ...layout.drawers.map(d => [d.centerY - d.height / 2, d.centerY + d.height / 2]),
@@ -52,17 +75,22 @@ export function buildTowerLayout(drawing, tower) {
   const gaps = [];
   let bottom = toeKickHeight;
   for (const [start,end] of occupied) {
-    if (start > bottom) gaps.push({bottom, top:start});
+    const lowerBound = extending ? Math.max(bottom, stack.top) : bottom;
+    if (start > lowerBound) gaps.push({bottom:lowerBound, top:start});
     bottom = Math.max(bottom,end);
   }
-  for (const slot of parts.drawers) {
-    const height = slot === 6 ? 6.28 : 10;
-    const gap = gaps.find(g => g.top - g.bottom >= height + 0.25);
+  if (!extending && parts.drawers.length) {
+    const height = parts.drawers.reduce((sum, slot) => sum + pantryFrontHeight(slot) + 0.125, 0);
+    const gap = gaps.find(g => g.top - g.bottom >= height + 0.125);
     if (!gap || tower.width < 24) return {...layout, overflow:true};
-    layout.drawers.push({height, centerY:gap.bottom + 0.125 + height/2, label:slot === 6 ? 'Slim drawer' : 'Deep drawer'});
-    gap.bottom += height + 0.125;
+    // The first drawer occupies the top of a contiguous stack.
+    for (const slot of [...parts.drawers].reverse()) {
+      const front = pantryFrontHeight(slot);
+      layout.drawers.push({height:front, centerY:gap.bottom + 0.125 + front/2, label:slot === 6 ? 'Slim drawer' : 'Deep drawer'});
+      gap.bottom += front + 0.125;
+    }
   }
-  for (let i=0; i<parts.shelves; i++) {
+  for (let i=0; i<shelfCount; i++) {
     gaps.sort((a,b) => (b.top-b.bottom) - (a.top-a.bottom));
     const gap = gaps.shift();
     if (!gap || gap.top-gap.bottom < 3.25) return {...layout, overflow:true};

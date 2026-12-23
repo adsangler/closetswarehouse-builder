@@ -75,8 +75,8 @@ export function PantryTowerParts({m, index, canDraw, onChange}) {
   function row(label,h){
     const {shelves,drawers}=current;
     const quantity=h?drawers.filter(v=>v===h).length:Math.max(regular ? 0 : 1,shelves);
-    const more=h?{shelves,drawers:[...drawers,h]}:{shelves:quantity+1,drawers};
-    const less=h?{shelves,drawers:drawers.filter((_,k)=>k!==drawers.lastIndexOf(h))}:{shelves:shelves-1,drawers};
+    const more=h?{shelves,drawers:regular ? [...drawers,h] : [h,...drawers]}:{shelves:quantity+1,drawers};
+    const less=h?{shelves,drawers:drawers.filter((_,k)=>k!==(regular ? drawers.lastIndexOf(h) : drawers.indexOf(h)))}:{shelves:shelves-1,drawers};
     return <div className="flex items-center justify-between gap-1 py-1">
       <div className="font-bold">{label}<p className="text-xs font-normal text-stone-600">{h?pantryFrontHeight(h)+'″ front':regular?'Extra shelves':'First 2 included'}</p></div>
       <div className="flex items-center gap-2">

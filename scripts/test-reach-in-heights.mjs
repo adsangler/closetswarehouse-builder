@@ -33,3 +33,18 @@ test('saved walk-in shelf codes use the matching shelf layout with tower additio
       buildTowerLayout({height}, {...tower, code}));
   }
 });
+
+test('drawer kits extend down in order and preserve their shelves above the stack', () => {
+  for (const code of ['H3D', 'S3D', 'S2D']) for (const height of [84,96]) {
+    const tower = {code, height, width:24};
+    const original = buildTowerLayout({height}, tower);
+    const layout = buildTowerLayout({height}, {...tower, additions:{drawers:[6,10], shelves:1}});
+    assert.ok(!layout.overflow);
+    assert.deepEqual(layout.drawers.slice(0,original.drawers.length), original.drawers);
+    const sorted = layout.drawers.toSorted((a,b)=>b.centerY-a.centerY);
+    assert.deepEqual(sorted.slice(-2).map(d=>d.height), [6.28,10]);
+    assert.equal(layout.shelves.length,original.shelves.length+1);
+    assert.ok(layout.shelves.every(s=>s.y===5 || s.y>=sorted[0].centerY+sorted[0].height/2));
+    assert.ok(buildTowerLayout({height}, {...tower, additions:{drawers:Array(8).fill(10), shelves:0}}).overflow);
+  }
+});
