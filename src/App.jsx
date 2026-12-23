@@ -1,5 +1,5 @@
 import { panelHeight, towerHeight as getTowerHeight } from './reachInHeights.js';
-import { AvailableProducts, PantryOptions, PantryTowerParts, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { AvailableProducts, PantryOptions, TowerHeightField, PantryTowerParts, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
 import { fitPantry, emptyPantry } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { getReachInStart } from './wallAlignment.js';
@@ -1433,7 +1433,7 @@ function ReachInWidthStatus({room}) {
   </div>;
 }
 
-function RegularReachInFront({onPantry, drawerAllowed, heightSelector, drawing, room, modules, selected, select, onWidth, onType, onRemove, onMove}) {
+function RegularReachInFront({onPantry, drawerAllowed, onHeight, drawing, room, modules, selected, select, onWidth, onType, onRemove, onMove}) {
   const index = Math.max(0, modules.findIndex(m => m.id === selected));
   const current = modules[index];
   const type = current && (current.configCode || (['S7','S8'].includes(current.code) ? 'SHELF' : current.code));
@@ -1470,13 +1470,15 @@ function RegularReachInFront({onPantry, drawerAllowed, heightSelector, drawing, 
           onRemove(current.id);
         }}>Remove tower</button>
       </div>
+      <div id="tower-height" className="grid grid-cols-[1fr_auto] items-end gap-2">
       <div role="group" aria-label="Tower width" className="flex gap-1">
         {getWidthOptions(type).map(w=><button key={w} type="button" className={choice+' flex-1'} aria-pressed={Number(current.width)===w} onClick={()=>onWidth(current.id,w)}>{w}″</button>)}
+      </div>
+      <TowerHeightField module={current} index={index} ceiling={room.ceilingHeight} onChange={onHeight} />
       </div>
       {room.remainingWidth < 0 && <p className="mt-2 rounded bg-red-50 p-2 text-sm font-bold text-red-800" data-width-warning="">
         Too wide by {formatInches(-room.remainingWidth)}. Reduce the width or remove a tower.
       </p>}
-      {heightSelector}
       {<PantryTowerParts m={current} index={index}
         canDraw={current.width >= 24 && drawerAllowed(modules,index)}
         onChange={pantry => onPantry(current.id, pantry)} />}
@@ -1588,7 +1590,7 @@ function TechnicalDrawing({ drawing, room, compact = false, selection }) {
 
   return (
     <svg viewBox={(compact ? [wallX-3,top-3,width+6,height+6] : [0,0,totalWidth,totalHeight]).join(' ')}
-      className={compact ? 'w-full max-h-[60vh] bg-stone-50' : 'h-full w-full bg-white'}>
+      className={compact ? 'planner-front-elevation w-full bg-stone-50' : 'h-full w-full bg-white'}>
       {!compact && <>
       <text x={wallX} y="24" className="drawing-title">
         {drawing.title}
@@ -4381,12 +4383,8 @@ export default function App({ internalRenderer = false }) {
     return () => window.clearTimeout(timeoutId);
   }, [drawing, exposeCaptureData, viewMode]);
 
-  const selectedTower = plannerModules.find(m => m.id === (customizePantry ? pantryBay : regularBay))
-    || (customizePantry && plannerModules.find((m,i) => m.width >= 24 && pantryDrawerAllowed(plannerModules,i)))
-    || plannerModules[0];
-  const heightSelector = <HeightSelector height={selectedTower?.height ?? plannerHeight}
-    index={plannerModules.indexOf(selectedTower)} ceiling={plannerPlanDetails.ceilingHeight}
-    onChange={height => changePlannerHeight(selectedTower?.id, height)} />;
+  const heightSelector = <HeightSelector height={plannerHeight} index={-1} ceiling={plannerPlanDetails.ceilingHeight}
+    onChange={height => changePlannerHeight(null, height)} />;
   const reachInSetupProps = {
     ceilingHeight,
     onCeilingHeightChange: setCeilingHeight,
@@ -4564,7 +4562,7 @@ export default function App({ internalRenderer = false }) {
                     </ReachInSpaceSummary>
                     </RoomDisclosure>
                   )}
-                  {(customizePantry || !plannerModules.length) && (
+                  {!plannerModules.length && (
                     <div className="rounded border border-stone-200 bg-white px-3">{heightSelector}</div>
                   )}
                   {!customizePantry && (
@@ -4624,7 +4622,7 @@ export default function App({ internalRenderer = false }) {
                   {customizePantry && <div hidden={plannerPreviewMode!=='plan'} className="px-2">
                     {plannerPlanDetails.drawerWarnings.map((message,k)=><p key={k} role="alert" className="text-sm text-red-700">{message}</p>)}
                     {plannerPlanDetails.requiredWidth>Number(wallWidth) && <p role="alert" className="text-sm text-red-700">Towers exceed wall space. Auto-fit or remove a tower.</p>}
-                    <PantryEditor modules={plannerModules} space={Number(wallWidth)-2} alignment={alignment}
+                    <PantryEditor onHeight={changePlannerHeight} modules={plannerModules} space={Number(wallWidth)-2} alignment={alignment}
                       wallWidth={wallWidth} depth={reachInDepth} ceiling={ceilingHeight} opening={reachInOpeningWidth}
                       selected={pantryBay} select={setPantryBay}
                       left={Number(reachInOpeningLeft)} right={Number(reachInOpeningRight)} allowed={pantryDrawerAllowed} doorType={reachInDoorType}
@@ -4633,7 +4631,7 @@ export default function App({ internalRenderer = false }) {
                   {customizePantry && plannerPreviewMode==='plan' ? null : !customizePantry && plannerPreviewMode==='front' ? (
                     <RegularReachInFront drawerAllowed={pantryDrawerAllowed}
                       onPantry={(id, pantry) => setPlannerModules(list => list.map(m => m.id === id ? {...m, [m.code === "PN" ? "pantry" : "additions"]:pantry} : m))}
-                      heightSelector={heightSelector} drawing={drawing} room={plannerPlanDetails} modules={plannerModules}
+                      onHeight={changePlannerHeight} drawing={drawing} room={plannerPlanDetails} modules={plannerModules}
                       selected={regularBay} select={setRegularBay} onType={changeTowerType}
                       onWidth={updatePlannerModuleWidth} onMove={movePlannerModule} onRemove={removePlannerModule} />
                   ) : plannerPreviewMode !== '3d' ? (

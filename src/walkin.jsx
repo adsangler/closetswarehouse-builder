@@ -1,5 +1,6 @@
+import { towerHeight, panelHeight } from './reachInHeights.js';
 import { buildTowerLayout } from './towerLayout.js';
-import { AvailableProducts, PantryOptions, RoomDisclosure, PantryTowerParts, PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { AvailableProducts, PantryOptions, RoomDisclosure, TowerHeightField, PantryTowerParts, PantryEditor, usePantryParts } from './PantryEditor.jsx';
 import { fitPantry, emptyPantry, pantryLayout } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { walkInEstimate, wallPricesFromSummaries } from './wallPrices.js';
@@ -313,7 +314,7 @@ function getShelfCodeForHeight(height) {
 }
 
 function getWalkInProductCode(module, height) {
-  return module.code === 'SHELF' ? getShelfCodeForHeight(height) : module.code;
+  return ['SHELF','S7','S8'].includes(module.code) ? getShelfCodeForHeight(towerHeight(module,height)) : module.code;
 }
 
 function getWalkInWidthOptions(code) {
@@ -448,7 +449,7 @@ function getWallTowerSpecs(room, wall, modules) {
   const height = getWallHeight(room, wall);
 
   return modules.map((module) => ({
-    code: getWalkInProductCode(module, height),
+    code: getWalkInProductCode(module, towerHeight(module,height)),
     width: numberValue(module.width),
     label: module.label,
   }));
@@ -475,15 +476,16 @@ function getLiveWallProductCoverage(modules, height, productCatalog) {
   );
 
   return modules.reduce((coverage, module) => {
-    const code = getWalkInProductCode(module, height);
+    const moduleHeight = towerHeight(module,height);
+    const code = getWalkInProductCode(module, moduleHeight);
     const width = numberValue(module.width);
-    const singleSignature = buildMatchSignature(height, [{ code, width }]);
+    const singleSignature = buildMatchSignature(moduleHeight, [{ code, width }]);
     const singleProduct = singleProductsBySignature.get(singleSignature);
 
     if (singleProduct) {
       coverage.total += singleProduct.price;
     } else {
-      coverage.missing.push(`${towerNames[code] || code} ${width}" at ${height}"`);
+      coverage.missing.push(`${towerNames[code] || code} ${width}" at ${moduleHeight}"`);
     }
 
     return coverage;
@@ -613,7 +615,7 @@ function evaluatePlan(room, corners, runs) {
   const openingLeft = numberValue(room.openingLeft);
   const openingRight = numberValue(room.openingRight);
   const ceilingHeight = numberValue(room.ceilingHeight);
-  const selectedHeights = planWalls.map((wall) => getWallHeight(room, wall));
+  const selectedHeights = planWalls.flatMap(wall => [getWallHeight(room,wall), ...(runs[wall] || []).map(m=>towerHeight(m,getWallHeight(room,wall)))]);
   const usable = getUsableLengths(room, corners);
   const runLengths = {
     back: getRunLength(runs.back),
@@ -1369,7 +1371,7 @@ function InteractiveWall({room,corners,wall,height,facing,reversed,width,usable,
     {!selected ? <p className="rounded border border-dashed bg-stone-50 p-5 text-center text-sm text-stone-600">Choose a tower above to start this wall.</p> : <div ref={track} className="overflow-x-auto rounded bg-stone-100 p-1">
       <svg aria-label={wallLabels[wall]+' front view'} data-wall-elevation={wall}
         viewBox={[-2,-2,inch(span)+4,inch(height)+4].join(' ')}
-        style={{width:'100%',minWidth:span*2.6,maxHeight:480}}>
+        className="planner-front-elevation" style={{width:'100%',minWidth:span*2.6}}>
         <rect width={inch(span)} height={inch(height)} fill="#f9f8f6" />
         <rect width={inch(before)} height={inch(height)} fill="#d6d3d1"/>
         <rect x={inch(span-after)} width={inch(after)} height={inch(height)} fill="#d6d3d1"/>
@@ -1380,10 +1382,10 @@ function InteractiveWall({room,corners,wall,height,facing,reversed,width,usable,
           return <g key={module.id} role="button" tabIndex={0} aria-pressed={active}
             aria-label={'Tower '+(i+1)+', '+length+' inches'} className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-800"
             onClick={()=>select(module.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(module.id)}}}>
-            <rect x={toX(start)} width={inch(length)} height={inch(height)} fill={active?'#ea580c':'transparent'} fillOpacity=".06"
+            <rect x={toX(start)} y={toY(module.height)} width={inch(length)} height={inch(module.height)} fill={active?'#ea580c':'transparent'} fillOpacity=".06"
               stroke={active?'#c2410c':'transparent'} strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
-            <rect x={toX(center)-36} y="6" width="72" height="29" rx="5" fill={active?'#c2410c':'#44403c'}/>
-            <text x={toX(center)} y="26" textAnchor="middle" fontSize="17" fontWeight="bold" fill="white">{i+1} · {length}″</text>
+            <rect x={toX(center)-36} y={toY(module.height)+6} width="72" height="29" rx="5" fill={active?'#c2410c':'#44403c'}/>
+            <text x={toX(center)} y={toY(module.height)+26} textAnchor="middle" fontSize="17" fontWeight="bold" fill="white">{i+1} · {length}″</text>
           </g>;
         })}
       </svg>
@@ -1391,7 +1393,7 @@ function InteractiveWall({room,corners,wall,height,facing,reversed,width,usable,
   </div>;
 }
 
-function WallRunEditor({ corners, room, onType, ceiling,opening,selectedBay,selectBay,onPantry, wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
+function WallRunEditor({ onHeight, corners, room, onType, ceiling,opening,selectedBay,selectBay,onPantry, wall, alignment, onAlign, wallHeight, usableLength, rawLength, modules, onAdd, onDropModule, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
   const runLength = getRunLength(modules);
   const availableLength = Math.max(0, numberValue(usableLength));
   const reversed = wall === 'left' || wall === 'leftReturn';
@@ -1442,7 +1444,7 @@ function WallRunEditor({ corners, room, onType, ceiling,opening,selectedBay,sele
         </div>
       )}
 
-      {wallHeight===72 ? <PantryEditor modules={facing}
+      {(modules.length ? modules.every(m=>m.height===72) : wallHeight===72) ? <PantryEditor onHeight={onHeight} modules={facing}
         space={availableLength} wallWidth={rawLength} ceiling={ceiling} opening={opening} alignment={alignment} selected={selectedBay} select={selectBay}
         create={newWalkPantry} onChange={next=>onPantry(reversed?[...next].reverse():next)} /> : <>
       <h3 className="mb-2 text-sm font-bold">Add a tower to this wall</h3>
@@ -1460,7 +1462,7 @@ function WallRunEditor({ corners, room, onType, ceiling,opening,selectedBay,sele
         <span>Used<b className="block">{formatInches(runLength)}</b></span>
         <span className={exceedsLength?'text-red-700':'text-teal-800'}>{exceedsLength?'Too wide by':'Available'}<b className="block">{formatInches(Math.abs(availableLength-runLength))}</b></span>
       </div>
-      <InteractiveWall room={room} corners={corners} wall={wall} height={wallHeight} facing={facing} reversed={reversed}
+      <InteractiveWall room={room} corners={corners} wall={wall} height={Math.max(...modules.map(m=>m.height),modules.length?0:wallHeight)} facing={facing} reversed={reversed}
         width={numberValue(rawLength)} usable={availableLength} runLength={runLength} selected={selected} select={selectBay}/>
       {selected && <div className="mx-auto mt-2 max-w-xl rounded-lg border border-stone-200 p-3 text-xs" data-tower-editor={wall}>
         <div className="flex items-center justify-between gap-1">
@@ -1479,18 +1481,21 @@ function WallRunEditor({ corners, room, onType, ceiling,opening,selectedBay,sele
             onRemove(wall,selected.id);
           }}>Remove tower</button>
         </div>
+        <div className="grid grid-cols-[1fr_auto] items-end gap-2">
         <div className="flex gap-1" role="group" aria-label="Tower width">
           {getWalkInSupportedWidthOptions(modules,storedIndex,getWalkInWidthOptions(selected.code),wallHeight,productBySignature,productCatalog,isCatalogReady).map(w=>
             <button type="button" className={choice+' flex-1'} key={w} aria-pressed={Number(selected.width)===w}
               onClick={()=>onWidthChange(wall,selected.id,w)}>{w}″</button>)}
         </div>
+        <TowerHeightField module={selected} index={index} ceiling={ceiling} onChange={onHeight} />
+        </div>
         {exceedsLength && <p className="mt-2 rounded bg-red-50 p-2 font-bold text-red-800">Too wide by {formatInches(runLength-availableLength)}. Reduce the width or remove a tower.</p>}
         <PantryTowerParts m={selected} index={index} canDraw={Number(selected.width) >= 24}
-          onChange={additions => onPantry(modules.map(m => m.id === selected.id ? {...m, additions} : m))} />
+          onChange={additions => onPantry(modules.map(m => m.id === selected.id ? {...m, [m.height===72 ? "pantry" : "additions"]: additions} : m))} />
         <h3 className="mb-2 mt-3 font-bold">Tower type</h3>
         <div className="grid grid-cols-2 gap-1" role="group" aria-label="Tower type">
           {moduleConfigs.map(c=><button type="button" key={c.code} className={choice}
-            disabled={!getWalkInWidthOptions(c.code).includes(Number(selected.width))}
+            disabled={selected.height===72 || !getWalkInWidthOptions(c.code).includes(Number(selected.width))}
             aria-pressed={(['S7','S8'].includes(selected.code)?'SHELF':selected.code)===c.code}
             onClick={()=>onType(wall,selected.id,c)}>{c.label}</button>)}
         </div>
@@ -1518,7 +1523,7 @@ function getModuleSegments(modules, start = 0) {
 }
 
 function getWalkInLayoutCode(module, height) {
-  return module.code === 'SHELF' ? getShelfCodeForHeight(height) : module.code;
+  return ['SHELF','S7','S8'].includes(module.code) ? getShelfCodeForHeight(towerHeight(module,height)) : module.code;
 }
 
 function buildAdjustableShelves(height, count, bottom = toeKickHeight + panelThickness, top = height - panelThickness) {
@@ -1685,15 +1690,16 @@ function WallElevation({wall, height, runLength, segments, toX, toY, inch, inter
     <rect
       key={`${wall}-panel-${index}`}
       x={toX(x)}
-      y={toY(height)}
+      y={toY(panelHeight(segments.map(s=>s.module),index,height))}
       width={inch(panelThickness)}
-      height={inch(height)}
+      height={inch(panelHeight(segments.map(s=>s.module),index,height))}
       className="fill-brand-panel stroke-stone-900"
     />
   ))}
   {segments.map((segment, segmentIndex) => {
-    const code = getWalkInLayoutCode(segment.module, height);
-    const layout = buildWalkInTowerLayout(height, code, segment.module);
+    const moduleHeight = towerHeight(segment.module,height);
+    const code = getWalkInLayoutCode(segment.module, moduleHeight);
+    const layout = buildWalkInTowerLayout(moduleHeight, code, segment.module);
 
     return (
       <g key={segment.module.id || `${wall}-segment-${segmentIndex}`}>
@@ -1766,7 +1772,7 @@ function WalkInFrontViews({ room, runs, wallPrices }) {
     // the room and facing the wall. The left-side and left-return sight lines
     // run opposite the planner's back-to-opening storage direction.
     const elevationModules = wall === 'left' || wall === 'leftReturn' ? [...modules].reverse() : modules;
-    const height = getWallHeight(room, wall);
+    const height = Math.max(...modules.map(m=>towerHeight(m,getWallHeight(room,wall))));
     const runLength = getRunLength(elevationModules);
     const padding = 30;
     const drawingWidth = 500;
@@ -2129,7 +2135,7 @@ function WalkInRun3D({ wall, room, runs, corners, backWidth, maxDepth }) {
 
         return (
           <group key={`three-${wall}-${module.id}`} position={position} rotation={rotation}>
-            <WalkInModule3D module={{ ...module, width: length }} height={wallHeight} />
+            <WalkInModule3D module={{ ...module, width: length }} height={towerHeight(module,wallHeight)} />
           </group>
         );
       })}
@@ -2358,6 +2364,8 @@ function WalkIn3DPreview({ room, runs, corners, evaluation, compact = false, thu
   );
 
   const renderCabinet = ({ id, x, y, width, depth, height, actualHeight, module, wall, label, color = 'orange' }) => {
+    actualHeight = towerHeight(module,actualHeight);
+    height = actualHeight * heightScale;
     const frontFill = color === 'orange' ? '#f6bf91' : '#f7f2eb';
     const sideFill = color === 'orange' ? '#e4a373' : '#ded8cf';
     const topFill = color === 'orange' ? '#ffe2c8' : '#ffffff';
@@ -2845,8 +2853,8 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
         wallModules.map((module, index) => ({
           wall,
           index,
-          code: getWalkInProductCode(module, getWallHeight(room, wall)),
-          height: getWallHeight(room, wall),
+          code: getWalkInProductCode(module, module.height),
+          height: module.height,
           ...(module.additions ? {additions:module.additions} : {}),
           ...(module.code==='PN' && module.pantry ? {pantry:module.pantry} : {}),
           width: module.width,
@@ -3198,8 +3206,8 @@ function SummaryPanel({ pantryOnly,manualParts, setRoomName, room, corners, runs
         wallModules.map((module, index) => ({
           wall,
           index,
-          code: getWalkInProductCode(module, getWallHeight(room, wall)),
-          height: getWallHeight(room, wall),
+          code: getWalkInProductCode(module, module.height),
+          height: module.height,
           ...(module.additions ? {additions:module.additions} : {}),
           ...(module.code==='PN' && module.pantry ? {pantry:module.pantry} : {}),
           width: module.width,
@@ -3342,8 +3350,9 @@ function SummaryPanel({ pantryOnly,manualParts, setRoomName, room, corners, runs
 }
 
 // Derive the visible configuration without destroying the original when switching heights.
-function modulesForHeight(modules, height) {
+function modulesForHeight(modules, wallHeight) {
   return modules.map(stored => {
+    const height = stored.heightOverride || wallHeight;
     const {pantry, additions, ...base} = stored;
     const module = {...base, height, ...(height === 72 ? {pantry} : {additions})};
     if (height === 72) return { ...module, code: 'PN', label: pantryConfig.label };
@@ -3419,9 +3428,10 @@ function WalkInPlanner() {
   const pricing = useMemo(() => {
     const wallSummaries = planWalls.map((wall) => {
       const modules = runs[wall] || [];
-      const height = getWallHeight(room, wall);
+      const height = modules[0]?.height || getWallHeight(room, wall);
+      const mixed = modules.some(m=>m.height!==height);
       const towerSpecs = getWallTowerSpecs(room, wall, modules);
-      const signature = modules.length ? buildMatchSignature(height, towerSpecs) : '';
+      const signature = mixed ? modules.map(m=>m.code+m.width+'@'+m.height).join('-') : modules.length ? buildMatchSignature(height, towerSpecs) : '';
       const match = signature ? productBySignature.get(signature) || null : null;
       const coverage = getLiveWallProductCoverage(modules, height, productCatalog);
       const supported = Boolean(!modules.length || match || coverage.missing.length === 0);
@@ -3514,6 +3524,21 @@ function WalkInPlanner() {
     );
   }
 
+  const changeTowerHeight = (wall, id, height) => {
+    const selected = runs[wall].find(m => m.id === id);
+    if (!selected || selected.height === height || height >= room.ceilingHeight) return;
+    setSelectedBays(current => ({...current, [wall]:id}));
+    setRuns(current => ({...current, [wall]:current[wall].map(m => {
+      if (m.id !== id) return m;
+      const parts = selected.pantry ? {shelves:Math.max(0,selected.pantry.shelves-2), drawers:selected.pantry.drawers} : selected.additions;
+      const code = selected.code === 'PN' ? m.previousConfig || 'SHELF' : selected.code;
+      return {...m, heightOverride:height, height, previousConfig:code, code:height===72?'PN':code,
+        label:height===72 ? pantryConfig.label : towerNames[code] || 'Shelf Tower',
+        pantry:height===72 ? {shelves:2+(parts?.shelves||0), drawers:parts?.drawers||[]} : undefined,
+        additions:height===72 ? undefined : parts};
+    })}));
+  };
+
   const changeWallType = (wall,id,config) => {
     setRuns(current=>({...current,[wall]:current[wall].map(m=>
       m.id===id && getWalkInWidthOptions(config.code).includes(Number(m.width))
@@ -3521,12 +3546,13 @@ function WalkInPlanner() {
   };
 
   const addModule = (code, wall = 'back') => {
-    const choices = getWallHeight(room, wall) === 72 ? [pantryConfig] : moduleConfigs;
+    const choices = code === 'PN' ? [pantryConfig] : moduleConfigs;
     if (!choices.some(config => config.code === code)) return;
     if (wall === 'leftReturn' || wall === 'rightReturn') {
       setEnabledWalls((current) => ({ ...current, [wall]: true }));
     }
     const added=createModule(code);
+    if (code!=='PN' && getWallHeight(room,wall)===72) added.heightOverride=runs[wall].find(m=>m.height>72)?.height || 84;
     setSelectedBays(prev=>({...prev,[wall]:added.id}));
     setRuns((current) => ({
       ...current,
@@ -3717,7 +3743,7 @@ function WalkInPlanner() {
             <div className="grid gap-3">
               {visibleWalls.map((wall) => (
                 <div key={wall} className="min-w-0" hidden={viewMode!=='plan'||currentWall!==wall}>
-                <WallRunEditor
+                <WallRunEditor onHeight={(id,height)=>changeTowerHeight(wall,id,height)}
                   ceiling={room.ceilingHeight} opening={room.openingWidth}
                   selectedBay={selectedBays[wall]} selectBay={id=>setSelectedBays(prev=>({...prev,[wall]:id}))}
                   wall={wall}

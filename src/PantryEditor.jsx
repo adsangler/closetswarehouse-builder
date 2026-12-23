@@ -67,6 +67,17 @@ export function RoomDisclosure({active, summary, onEdit, children}) {
   </div>;
 }
 
+export function TowerHeightField({module, index, ceiling, onChange}) {
+  return <label className="grid min-w-0 content-end gap-1 text-xs font-bold">
+    Tower height
+    <select aria-label={'Tower '+(index+1)+' height'} value={module.height || 72}
+      className="min-h-11 rounded border border-stone-300 bg-white px-2"
+      onChange={event => onChange(module.id, Number(event.target.value))}>
+      {[72,84,96].map(height => <option key={height} value={height} disabled={height >= ceiling}>{height}″</option>)}
+    </select>
+  </label>;
+}
+
 export function PantryTowerParts({m, index, canDraw, onChange}) {
   const regular = m.height >= 84 || m.code === 'PN2D';
   const current = regular ? m.additions || {shelves:0, drawers:[]} : m.pantry || {shelves:2, drawers:[]};
@@ -94,7 +105,7 @@ export function PantryTowerParts({m, index, canDraw, onChange}) {
   </section>;
 }
 
-export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alignment="center",selected,select,onChange,create,doorType,allowed=()=>true,left=0,right=0}) {
+export function PantryEditor({onHeight,modules,space,wallWidth,ceiling,depth,opening,alignment="center",selected,select,onChange,create,doorType,allowed=()=>true,left=0,right=0}) {
   const viewport = React.useRef(null);
   const [previous,setPrevious] = useState(null);
   const [warning,warn] = useState('');
@@ -139,8 +150,8 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
       <span className="font-bold text-teal-800">Door opening <b className="block">{inches(opening)}</b></span>
       <span>Right return <b className="block">{inches(right)}</b></span>
     </div>}
-    <div className="pantry-viewport" style={{width:span*4.8+8,marginInline:"auto"}} ref={viewport}>
-      <div className="relative" style={showDoor ? {minWidth:span*2.9,width:'calc(var(--wall-unit) * '+span+')','--wall-unit':'clamp(2.9px, calc(100cqw / '+span+'), 4.8px)'} : undefined}>
+    <div className="pantry-viewport" style={{width:`calc(${span} * var(--pantry-scale-limit) + 8px)`,marginInline:"auto"}} ref={viewport}>
+      <div className="relative" style={showDoor ? {minWidth:span*2.9,width:'calc(var(--wall-unit) * '+span+')','--wall-unit':'clamp(2.9px, calc(100cqw / '+span+'), var(--pantry-scale-limit))'} : undefined}>
       {showDoor && <div aria-hidden="true" className="pantry-clearance" style={{gridTemplateColumns:[left,Number(opening),right].map(v=>v+'fr').join(' ')}}>
         <div className="pantry-return" />
         <div className="pantry-opening">{sliding && <div className="h-full w-1/2 border-r-2 border-dashed border-teal-800" />}</div>
@@ -188,7 +199,8 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
             Remove tower
           </button>
         </div>
-        <div role="group" aria-label="Tower width" className="grid grid-cols-4 gap-1.5">
+        <div id={doorType ? "tower-height" : undefined} className="grid grid-cols-[1fr_auto] items-end gap-2">
+        <div role="group" aria-label="Tower width" className="grid grid-cols-4 gap-1">
           {[18,21,24,30].map(w=>{
             const active=w===Number(m.width);
             const blocked=(current.drawers.length>0 && w<24) || (w>m.width && used(modules)+w-m.width>space);
@@ -197,7 +209,8 @@ export function PantryEditor({modules,space,wallWidth,ceiling,depth,opening,alig
               onClick={()=>{if(!active) edit({width:w,label:'Pantry '+w+'″'})}}>{w}″</button>
           })}
         </div>
-      </div>
+      <TowerHeightField module={m} index={i} ceiling={ceiling} onChange={onHeight} />
+      </div></div>
       <PantryTowerParts m={m} index={i} canDraw={canDraw} onChange={pantry=>edit({pantry})} />
       {!canDraw && <div role="status" className="my-2 rounded bg-amber-50 p-2 text-sm">
         {m.width<24 ? 'This tower is shelves only. Choose 24″ or 30″ for drawers.' : sliding ? 'This tower must fit inside one half of the sliding door opening to allow drawers.' : 'A side wall blocks this tower. Move it fully inside the opening to add drawers.'}

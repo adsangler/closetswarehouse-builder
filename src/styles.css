@@ -257,7 +257,12 @@ html[data-embedded-planner="true"] .h-screen {
 }
 
 /* One scale for elevation, selection and drawer positions. */
+.planner-front-elevation {
+  max-height: clamp(180px, 34svh, 320px);
+}
+
 .pantry-viewport {
+  --pantry-scale-limit: clamp(2.9px, 0.42svh, 3.8px);
   container-type: inline-size;
   overflow-x: auto;
   margin: 8px 0;
@@ -266,7 +271,7 @@ html[data-embedded-planner="true"] .h-screen {
   background: linear-gradient(#f5f4f1, #e8e5df calc(100% - 32px), #d8d3cb calc(100% - 32px), #f4f2ee);
 }
 .pantry-front {
-  --unit: clamp(2.9px, calc(100cqw / var(--space)), 4.8px);
+  --unit: clamp(2.9px, calc(100cqw / var(--space)), var(--pantry-scale-limit));
   display: flex;
   width: calc(var(--unit) * var(--run));
   min-width: var(--minimum);

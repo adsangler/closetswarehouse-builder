@@ -140,15 +140,15 @@ export function buildDetailedWalkInParts(room = {}, runs = {}) {
     if (!modules.length) return;
 
     towerCount += modules.length;
-    if (towerHeight === 72) {
-      addPart(parts, 'VD-14-72-W', 'Pantry divider panel 14" x 72"', modules.length + 1, 'Divider panels on all sides, including outer ends.', 'Panels');
-    } else {
-      addPart(parts, `VL-14-${towerHeight}-W`, `Left vertical panel 14" x ${towerHeight}"`, 1, `${wallLabels[wall]} outer left side panel.`, 'Panels');
-      addPart(parts, `VR-14-${towerHeight}-W`, `Right vertical panel 14" x ${towerHeight}"`, 1, `${wallLabels[wall]} outer right side panel.`, 'Panels');
-      addPart(parts, `VD-14-${towerHeight}-W`, `Shared divider panel 14" x ${towerHeight}"`, Math.max(0, modules.length - 1), `${wallLabels[wall]} shared dividers between connected towers.`, 'Panels');
+    for (let i=0; i<=modules.length; i++) {
+      const h = panelHeight(modules,i,towerHeight);
+      const side = h===72 || (i>0 && i<modules.length) ? 'VD' : i===0 ? 'VL' : 'VR';
+      const name = side === 'VD' ? (h===72?'Pantry divider':'Shared divider') : side === 'VL' ? 'Left vertical' : 'Right vertical';
+      addPart(parts, `${side}-14-${h}-W`, `${name} panel 14" x ${h}"`, 1, wallLabels[wall]+' run.', 'Panels');
     }
 
     modules.forEach((module) => {
+      const towerHeight = getTowerHeight(module,height);
       const code = getLayoutCode(module, towerHeight);
       const width = numberValue(module.width);
       const counts = getModulePartCounts(code, towerHeight, module, width);
