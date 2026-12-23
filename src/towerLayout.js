@@ -1,3 +1,4 @@
+import { getLayoutCode } from './partList.js';
 import { pantryLayout } from './pantry.js';
 import { adjustableShelfCount, shelfTowerFixedShelves } from './shelfCounts.js';
 
@@ -39,6 +40,7 @@ function getDrawerBounds(drawers) {
 }
 
 export function buildTowerLayout(drawing, tower) {
+  if (tower.code === 'SHELF') tower = { ...tower, code: getLayoutCode(tower, tower.height || drawing.height) };
   const layout = baseTowerLayout(drawing, tower);
   const parts = tower.additions;
   if (!parts || tower.code === 'PN') return layout;

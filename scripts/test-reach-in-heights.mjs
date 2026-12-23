@@ -25,3 +25,11 @@ test('saved plans and quotes retain mixed heights and old plans inherit room hei
   assert.deepEqual(normalizeQuoteSubmission(plan).modules.map(m => m.height),[84,96,72]);
   assert.equal(towerHeight({code:'LH'},96),96);
 });
+
+test('saved walk-in shelf codes use the matching shelf layout with tower additions', () => {
+  for (const [height, code] of [[84, 'S7'], [96, 'S8']]) {
+    const tower = {width:24, height, additions:{shelves:1, drawers:[6]}};
+    assert.deepEqual(buildTowerLayout({height}, {...tower, code:'SHELF'}),
+      buildTowerLayout({height}, {...tower, code}));
+  }
+});
