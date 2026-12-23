@@ -48,3 +48,17 @@ test('drawer kits extend down in order and preserve their shelves above the stac
     assert.ok(buildTowerLayout({height}, {...tower, additions:{drawers:Array(8).fill(10), shelves:0}}).overflow);
   }
 });
+
+test('crossing pantry height preserves front order in both directions and uniform-height edits preserve additions', async () => {
+  const { partsForTowerHeight } = await import('../src/pantry.js');
+  const tall = {code:'LH', height:84, width:24, additions:{drawers:[6,10], shelves:1}};
+  const pantry = {...tall, code:'PN', height:72, ...partsForTowerHeight(tall,72)};
+  const restored = {...tall, height:96, ...partsForTowerHeight(pantry,96)};
+  const frontOrder = tower => buildTowerLayout({height:tower.height},tower).drawers
+    .toSorted((a,b)=>b.centerY-a.centerY).map(drawer=>drawer.height);
+  assert.deepEqual(frontOrder(tall), [6.28,10]);
+  assert.deepEqual(frontOrder(pantry), frontOrder(tall));
+  assert.deepEqual(frontOrder(restored), frontOrder(tall));
+  assert.deepEqual(restored.additions,tall.additions);
+  assert.deepEqual(partsForTowerHeight(tall,96).additions,tall.additions);
+});

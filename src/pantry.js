@@ -1,6 +1,24 @@
 // Empty customization is distinct from an older saved PN kit with no pantry field.
 export const emptyPantry = () => ({ shelves: 2, drawers: [] });
 
+// Pantry stores drawers from the floor up. Regular additions store them from the top down.
+export function partsForTowerHeight(module, height) {
+  if (height === 72) {
+    const parts = module.additions;
+    return { additions: undefined, pantry: {
+      shelves: 2 + (parts?.shelves || 0),
+      drawers: [...(parts?.drawers || [])].reverse(),
+    }};
+  }
+  if (module.code === 'PN' && module.pantry) {
+    return { pantry: undefined, additions: {
+      shelves: Math.max(0, module.pantry.shelves - 2),
+      drawers: [...module.pantry.drawers].reverse(),
+    }};
+  }
+  return { pantry: undefined, additions: module.additions };
+}
+
 // Saved plans use 6 to identify a slim drawer. Its 5-inch kit has a 6.28-inch overlay front.
 export const pantryFrontHeight = slot => slot === 6 ? 6.28 : 10;
 const drawerGap = 0.125;

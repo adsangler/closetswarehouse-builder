@@ -1,7 +1,7 @@
 import { towerHeight, panelHeight } from './reachInHeights.js';
 import { buildTowerLayout } from './towerLayout.js';
 import { AvailableProducts, PantryOptions, RoomDisclosure, TowerHeightField, PantryTowerParts, PantryEditor, usePantryParts } from './PantryEditor.jsx';
-import { fitPantry, emptyPantry, pantryLayout } from './pantry.js';
+import { fitPantry, emptyPantry, pantryLayout, partsForTowerHeight } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { walkInEstimate, wallPricesFromSummaries } from './wallPrices.js';
 import { getWallAlignment, getAlignedStart } from './wallAlignment.js';
@@ -2638,7 +2638,16 @@ function ValidationPanel({ evaluation }) {
   );
 }
 
-function WallRunsSummary({ room, evaluation }) {
+function wallRunDimensions(room, wall, modules, length) {
+  if (!modules?.length) return 'Empty';
+  const facing = wall === 'left' || wall === 'leftReturn' ? [...modules].reverse() : modules;
+  const heights = facing.map(module => towerHeight(module, getWallHeight(room, wall)));
+  const width = formatInches(length) + ' wide';
+  if (heights.every(height => height === heights[0])) return width + ' · ' + formatInches(heights[0]) + ' high';
+  return width + ' · Tower heights (left to right): ' + heights.map(height => formatInches(height)).join(' / ');
+}
+
+function WallRunsSummary({ room, runs, evaluation }) {
   return (
     <section className="rounded border border-stone-200 bg-white p-3">
       <h2 className="text-base font-bold text-stone-950">Wall Run Dimensions</h2>
@@ -2646,7 +2655,7 @@ function WallRunsSummary({ room, evaluation }) {
         {Object.entries(evaluation.runLengths).map(([wall, length]) => (
           <React.Fragment key={wall}>
             <dt className="font-semibold text-stone-500">{wallLabels[wall]}</dt>
-            <dd className="text-right font-bold text-stone-950">{formatInches(length)} / {formatInches(getWallHeight(room, wall))}</dd>
+            <dd className="text-right font-bold text-stone-950">{wallRunDimensions(room, wall, runs[wall], length)}</dd>
           </React.Fragment>
         ))}
       </dl>
@@ -3018,7 +3027,7 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
                 {Object.entries(evaluation.runLengths).map(([wall, length]) => (
                   <React.Fragment key={wall}>
                     <dt className="font-semibold text-stone-500">{wallLabels[wall]}</dt>
-                    <dd className="text-right font-bold text-stone-950">{formatInches(length)} / {formatInches(getWallHeight(room, wall))}</dd>
+                    <dd className="text-right font-bold text-stone-950">{wallRunDimensions(room, wall, runs[wall], length)}</dd>
                   </React.Fragment>
                 ))}
               </dl>
@@ -3530,12 +3539,10 @@ function WalkInPlanner() {
     setSelectedBays(current => ({...current, [wall]:id}));
     setRuns(current => ({...current, [wall]:current[wall].map(m => {
       if (m.id !== id) return m;
-      const parts = selected.pantry ? {shelves:Math.max(0,selected.pantry.shelves-2), drawers:selected.pantry.drawers} : selected.additions;
       const code = selected.code === 'PN' ? m.previousConfig || 'SHELF' : selected.code;
       return {...m, heightOverride:height, height, previousConfig:code, code:height===72?'PN':code,
         label:height===72 ? pantryConfig.label : towerNames[code] || 'Shelf Tower',
-        pantry:height===72 ? {shelves:2+(parts?.shelves||0), drawers:parts?.drawers||[]} : undefined,
-        additions:height===72 ? undefined : parts};
+        ...partsForTowerHeight(selected, height)};
     })}));
   };
 
@@ -3774,7 +3781,7 @@ function WalkInPlanner() {
         </section>
         <aside className="min-w-0 border-t border-stone-200 bg-stone-50 p-3">
           <div className="space-y-3">
-            <WallRunsSummary room={room} evaluation={evaluation} />
+            <WallRunsSummary room={room} runs={runs} evaluation={evaluation} />
             <ValidationPanel evaluation={evaluation} />
             <SummaryPanel pantryOnly={visibleWalls.every(wall=>getWallHeight(room,wall)===72)} manualParts={manualParts} setRoomName={setRoomName} room={room} corners={corners} runs={runs} evaluation={evaluation} pricing={pricing} extraParts={extraParts} setExtraParts={setExtraParts} isCatalogReady={catalogReady} />
           </div>

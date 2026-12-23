@@ -1,6 +1,6 @@
 import { panelHeight, towerHeight as getTowerHeight } from './reachInHeights.js';
 import { AvailableProducts, PantryOptions, TowerHeightField, PantryTowerParts, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
-import { fitPantry, emptyPantry } from './pantry.js';
+import { fitPantry, emptyPantry, partsForTowerHeight } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { getReachInStart } from './wallAlignment.js';
 import { startPlanSnapshot } from './planSnapshot.js';
@@ -4307,10 +4307,6 @@ export default function App({ internalRenderer = false }) {
         const current = module.configCode || (['S7', 'S8'].includes(module.code) ? 'SHELF' : module.code);
         const pantry = ['PN', 'PN2D'].includes(current);
         const previous = pantry ? module.previousConfig : current;
-        // Pantry stores total shelves. Regular towers store only additions to the kit.
-        const parts = pantry && module.pantry
-          ? { shelves: Math.max(0, module.pantry.shelves - 2), drawers: module.pantry.drawers }
-          : module.additions;
         const configCode = Number(height) === 72
           ? (current === 'PN2D' ? 'PN2D' : 'PN')
           : previous && getWidthOptions(previous).includes(Number(module.width)) ? previous : 'SHELF';
@@ -4319,8 +4315,7 @@ export default function App({ internalRenderer = false }) {
         return {
           ...module,
           height,
-          additions: height === 72 ? undefined : parts,
-          pantry: height === 72 ? { shelves: 2 + (parts?.shelves || 0), drawers: parts?.drawers || [] } : undefined,
+          ...partsForTowerHeight(module, height),
           previousConfig: Number(height) === 72 ? previous : undefined,
           configCode,
           code,
