@@ -68,7 +68,7 @@ export function RoomDisclosure({active, summary, onEdit, children}) {
 }
 
 export function PantryTowerParts({m, index, canDraw, onChange}) {
-  const regular = m.height >= 84;
+  const regular = m.height >= 84 || m.code === 'PN2D';
   const current = regular ? m.additions || {shelves:0, drawers:[]} : m.pantry || {shelves:2, drawers:[]};
   const fits = parts => regular ? !buildTowerLayout({height:m.height},{...m, additions:parts}).overflow : pantryLayout(parts,m.width);
   const button = 'min-h-11 min-w-11 rounded border border-stone-300 px-2 py-2 font-bold disabled:opacity-30';
@@ -87,7 +87,7 @@ export function PantryTowerParts({m, index, canDraw, onChange}) {
     </div>
   }
   return <section className="my-3 rounded border border-stone-200 p-3">
-    <h3 className="font-bold">Add parts to Tower {index+1}</h3>
+    <h3 className="font-bold">Drawers and shelves for Tower {index+1}</h3>
       {current && !fits(current) && <p role="alert">This saved layout needs more space above the toe kick. Remove drawers or shelves to fit.</p>}
       {row('Adjustable shelf',0)}
       {(m.width>=24 || current.drawers.length>0) && <>{row('Slim drawer',6)}{row('Deep drawer',10)}</>}

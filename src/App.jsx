@@ -627,7 +627,7 @@ function createPlannerDrawing(height, modules) {
   const towerSpecs = modules.map((module) => ({
     code: module.code,
     height: module.height || height,
-    ...(module.height >= 84 && module.additions ? {additions:module.additions} : {}),
+    ...(module.code !== 'PN' && module.additions ? {additions:module.additions} : {}),
     ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
     width: module.width,
     label: module.label,
@@ -1477,7 +1477,7 @@ function RegularReachInFront({onPantry, drawerAllowed, heightSelector, drawing, 
         Too wide by {formatInches(-room.remainingWidth)}. Reduce the width or remove a tower.
       </p>}
       {heightSelector}
-      {(current.code === 'PN' || current.height >= 84) && <PantryTowerParts m={current} index={index}
+      {<PantryTowerParts m={current} index={index}
         canDraw={current.width >= 24 && drawerAllowed(modules,index)}
         onChange={pantry => onPantry(current.id, pantry)} />}
       <h3 className="mb-2 mt-3 font-bold">Tower type</h3>
@@ -2579,7 +2579,7 @@ function ReachInClosetDetailsSummary({ planDetails, moduleCount, embedded = fals
   );
 }
 
-function ModuleControlStrip({ modules, height, ceiling, onHeight, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
+function ModuleControlStrip({ onEditParts, modules, height, ceiling, onHeight, onRemove, onMove, onWidthChange, productBySignature, productCatalog, isCatalogReady }) {
   if (modules.length === 0) {
     return (
       <section className="min-w-0 border-b border-stone-200 bg-white p-3">
@@ -2621,6 +2621,7 @@ function ModuleControlStrip({ modules, height, ceiling, onHeight, onRemove, onMo
                     </option>
                   ))}
                 </select>
+                <button type="button" className="rounded bg-orange-700 px-1 py-2 text-xs font-bold text-white" onClick={() => onEditParts(module.id)}>Drawers and shelves</button>
                 <select aria-label={'Tower ' + (index+1) + ' height'} value={module.height}
                   className="min-w-0 rounded border border-stone-300 bg-white px-1 py-1 text-xs font-bold"
                   onChange={event => onHeight(module.id, Number(event.target.value))}>
@@ -2885,7 +2886,7 @@ function MatchPanel({ setRoomName, evaluation, modules, planDetails, extraParts,
             index,
             code: module.code,
             height: getTowerHeight(module, planDetails.height),
-            ...(module.height >= 84 && module.additions ? {additions:module.additions} : {}),
+            ...(module.code !== 'PN' && module.additions ? {additions:module.additions} : {}),
     ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
             width: module.width,
             label: module.label,
@@ -3091,7 +3092,7 @@ function OrderReviewPanel({ setRoomName, evaluation, modules, planDetails, onBac
             index,
             code: module.code,
             height: getTowerHeight(module, planDetails.height),
-            ...(module.height >= 84 && module.additions ? {additions:module.additions} : {}),
+            ...(module.code !== 'PN' && module.additions ? {additions:module.additions} : {}),
     ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
             width: module.width,
             label: module.label,
@@ -3262,7 +3263,7 @@ function ReachInEstimatePage({ setRoomName, evaluation, modules, planDetails, dr
             index,
             code: module.code,
             height: getTowerHeight(module, planDetails.height),
-            ...(module.height >= 84 && module.additions ? {additions:module.additions} : {}),
+            ...(module.code !== 'PN' && module.additions ? {additions:module.additions} : {}),
     ...(module.code === 'PN' && module.pantry ? {pantry:module.pantry} : {}),
             width: module.width,
             label: module.label,
@@ -3925,7 +3926,7 @@ export default function App({ internalRenderer = false }) {
     ...m, id: m.id || 'saved-' + i, height: getTowerHeight(m, defaultHeight),
   })));
   const plannerHeight = plannerModules.length ? Math.max(...plannerModules.map(m => m.height)) : Number(defaultHeight);
-  const [plannerPreviewMode, setPlannerPreviewMode] = useState(plannerHeight===72 ? 'plan' : 'front');
+  const [plannerPreviewMode, setPlannerPreviewMode] = useState(plannerHeight===72 && !plannerModules.some(m => m.code === 'PN2D') ? 'plan' : 'front');
   const [manualParts, setExtraParts] = useState(() => Array.isArray(requestedReachInPlan?.extraParts) ? requestedReachInPlan.extraParts.filter(item=>!item.pantryAuto && !(item.sku==='TKK-21-5-W' && item.name==='21″ toe kick kit')) : []);
   const {extraParts, pantryReady} = usePantryParts(plannerModules,manualParts);
   const [plannerStep, setPlannerStep] = useState('design');
@@ -4588,7 +4589,7 @@ export default function App({ internalRenderer = false }) {
                       </button>
                     ))}
                   </div>
-                  {!customizePantry && plannerPreviewMode!=='front' && <ModuleControlStrip ceiling={plannerPlanDetails.ceilingHeight} onHeight={changePlannerHeight}
+                  {!customizePantry && plannerPreviewMode!=='front' && <ModuleControlStrip onEditParts={id => {setRegularBay(id); setPlannerPreviewMode('front')}} ceiling={plannerPlanDetails.ceilingHeight} onHeight={changePlannerHeight}
                     modules={plannerModules}
                     height={plannerHeight}
                     onRemove={removePlannerModule}
@@ -4631,7 +4632,7 @@ export default function App({ internalRenderer = false }) {
                   </div>}
                   {customizePantry && plannerPreviewMode==='plan' ? null : !customizePantry && plannerPreviewMode==='front' ? (
                     <RegularReachInFront drawerAllowed={pantryDrawerAllowed}
-                      onPantry={(id, pantry) => setPlannerModules(list => list.map(m => m.id === id ? {...m, [m.height >= 84 ? "additions" : "pantry"]:pantry} : m))}
+                      onPantry={(id, pantry) => setPlannerModules(list => list.map(m => m.id === id ? {...m, [m.code === "PN" ? "pantry" : "additions"]:pantry} : m))}
                       heightSelector={heightSelector} drawing={drawing} room={plannerPlanDetails} modules={plannerModules}
                       selected={regularBay} select={setRegularBay} onType={changeTowerType}
                       onWidth={updatePlannerModuleWidth} onMove={movePlannerModule} onRemove={removePlannerModule} />
@@ -4639,7 +4640,7 @@ export default function App({ internalRenderer = false }) {
                     <div className="min-w-0 bg-stone-50 p-2 pt-3 sm:p-4">
                       <ReachInPlanView
                         modules={plannerModules}
-                        onPickBay={customizePantry ? id=>{setPantryBay(id);setPlannerPreviewMode('plan')} : undefined}
+                        onPickBay={id => {if (customizePantry) {setPantryBay(id); setPlannerPreviewMode('plan')} else {setRegularBay(id); setPlannerPreviewMode('front')}}}
                         alignment={plannerPlanDetails.alignment}
                         wallWidth={plannerPlanDetails.wallWidth}
                         roomDepth={plannerPlanDetails.roomDepth}

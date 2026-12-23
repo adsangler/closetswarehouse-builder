@@ -1,4 +1,5 @@
-import { AvailableProducts, PantryOptions, RoomDisclosure, PantryEditor, usePantryParts } from './PantryEditor.jsx';
+import { buildTowerLayout } from './towerLayout.js';
+import { AvailableProducts, PantryOptions, RoomDisclosure, PantryTowerParts, PantryEditor, usePantryParts } from './PantryEditor.jsx';
 import { fitPantry, emptyPantry, pantryLayout } from './pantry.js';
 import { addedPartsSummary } from './addedPartsSummary.js';
 import { walkInEstimate, wallPricesFromSummaries } from './wallPrices.js';
@@ -563,7 +564,7 @@ function getRunStarts(room, corners, runs) {
 }
 
 function isDrawerTower(module) {
-  return ['S3D', 'H3D', 'S2D'].includes(module.code) || (module.code === 'PN' && Boolean(module.pantry?.drawers?.length));
+  return Boolean(module.additions?.drawers?.length) || ['S3D', 'H3D', 'S2D'].includes(module.code) || (module.code === 'PN' && Boolean(module.pantry?.drawers?.length));
 }
 
 function rangesOverlap(start, end, zoneStart, zoneEnd) {
@@ -1484,6 +1485,8 @@ function WallRunEditor({ corners, room, onType, ceiling,opening,selectedBay,sele
               onClick={()=>onWidthChange(wall,selected.id,w)}>{w}″</button>)}
         </div>
         {exceedsLength && <p className="mt-2 rounded bg-red-50 p-2 font-bold text-red-800">Too wide by {formatInches(runLength-availableLength)}. Reduce the width or remove a tower.</p>}
+        <PantryTowerParts m={selected} index={index} canDraw={Number(selected.width) >= 24}
+          onChange={additions => onPantry(modules.map(m => m.id === selected.id ? {...m, additions} : m))} />
         <h3 className="mb-2 mt-3 font-bold">Tower type</h3>
         <div className="grid grid-cols-2 gap-1" role="group" aria-label="Tower type">
           {moduleConfigs.map(c=><button type="button" key={c.code} className={choice}
@@ -1553,6 +1556,7 @@ function getDrawerBounds(drawers) {
 }
 
 function buildWalkInTowerLayout(height, code, module) {
+  if (height !== 72 && module?.additions) return buildTowerLayout({height}, {...module, height, code});
   if (height===72 && code==='PN') {
     const layout = pantryLayout(module?.pantry || {shelves:2, drawers:[]},module?.width);
     return layout || pantryLayout({shelves:2, drawers:[]}, 24);
@@ -2842,6 +2846,8 @@ function WalkInEstimatePage({ setRoomName, room, corners, runs, evaluation, pric
           wall,
           index,
           code: getWalkInProductCode(module, getWallHeight(room, wall)),
+          height: getWallHeight(room, wall),
+          ...(module.additions ? {additions:module.additions} : {}),
           ...(module.code==='PN' && module.pantry ? {pantry:module.pantry} : {}),
           width: module.width,
           label: module.label,
@@ -3193,6 +3199,8 @@ function SummaryPanel({ pantryOnly,manualParts, setRoomName, room, corners, runs
           wall,
           index,
           code: getWalkInProductCode(module, getWallHeight(room, wall)),
+          height: getWallHeight(room, wall),
+          ...(module.additions ? {additions:module.additions} : {}),
           ...(module.code==='PN' && module.pantry ? {pantry:module.pantry} : {}),
           width: module.width,
           label: module.label,
@@ -3335,7 +3343,9 @@ function SummaryPanel({ pantryOnly,manualParts, setRoomName, room, corners, runs
 
 // Derive the visible configuration without destroying the original when switching heights.
 function modulesForHeight(modules, height) {
-  return modules.map(module => {
+  return modules.map(stored => {
+    const {pantry, additions, ...base} = stored;
+    const module = {...base, height, ...(height === 72 ? {pantry} : {additions})};
     if (height === 72) return { ...module, code: 'PN', label: pantryConfig.label };
     if (module.code === 'PN' || !getWalkInWidthOptions(module.code).includes(Number(module.width))) {
       return { ...module, code: 'SHELF', label: 'Shelf Tower' };
@@ -3368,7 +3378,7 @@ function WalkInPlanner() {
   const [room, setRoom] = useState({ ...defaultRoom, ...(requestedPlan?.room || {}) });
   const setRoomName = (roomName) => setRoom((current) => ({ ...current, roomName }));
   const [corners, setCorners] = useState({ backLeft: 'back', backRight: 'back', entranceLeft: 'left', entranceRight: 'right', ...(requestedPlan?.corners || {}) });
-  const [focusedWall,setFocusedWall] = useState('back');
+  const [focusedWall,setFocusedWall] = useState(() => ['back', ...planWalls].find(w => requestedPlan?.runs?.[w]?.length) || 'back');
   const [selectedBays,setSelectedBays] = useState({});
   const [viewMode, setViewMode] = useState('plan');
   const [roomCaptured, setRoomCaptured] = useState(Boolean(requestedPlan));
@@ -3378,7 +3388,8 @@ function WalkInPlanner() {
     right: [],
     leftReturn: [],
     rightReturn: [],
-    ...(requestedPlan?.runs || {}),
+    ...Object.fromEntries(Object.entries(requestedPlan?.runs || {}).map(([wall, modules]) =>
+      [wall, modules.map((m, i) => ({...m, id: m.id || `saved-${wall}-${i}`}))])),
   });
   const runs = useMemo(() => Object.fromEntries(planWalls.map(wall =>
     [wall, modulesForHeight(rawRuns[wall] || [], getWallHeight(room, wall))]

@@ -41,7 +41,7 @@ function getDrawerBounds(drawers) {
 export function buildTowerLayout(drawing, tower) {
   const layout = baseTowerLayout(drawing, tower);
   const parts = tower.additions;
-  if (!parts || tower.height === 72) return layout;
+  if (!parts || tower.code === 'PN') return layout;
   const occupied = [
     ...layout.shelves.map(s => [s.y, s.y + panelThickness]),
     ...layout.drawers.map(d => [d.centerY - d.height / 2, d.centerY + d.height / 2]),

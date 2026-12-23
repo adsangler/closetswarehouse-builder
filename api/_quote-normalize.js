@@ -102,7 +102,7 @@ function cleanModule(module = {}, index = 0) {
     ...([72,84,96].includes(Number(module.height)) ? {height:Number(module.height)} : {}),
     width,
     label,
-    ...([84,96].includes(Number(module.height)) && Number.isInteger(module.additions?.shelves) &&
+    ...(([84,96].includes(Number(module.height)) || code === 'PN2D') && Number.isInteger(module.additions?.shelves) &&
       module.additions.shelves >= 0 && module.additions.shelves <= 99 && Array.isArray(module.additions.drawers) &&
       module.additions.drawers.length <= 20 && module.additions.drawers.every(h => h === 6 || h === 10)
       ? {additions:{shelves:module.additions.shelves,drawers:module.additions.drawers}} : {}),

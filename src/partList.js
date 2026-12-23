@@ -62,6 +62,16 @@ function addPart(parts, sku, name, quantity = 1, details = '', category = 'Parts
   });
 }
 
+function getModulePartCounts(code, towerHeight, module, width) {
+  const counts = getTowerPartCounts(code, towerHeight, module.pantry, width);
+  if (module.additions) {
+    counts.adjustableShelves += module.additions.shelves;
+    counts.smallDrawers += module.additions.drawers.filter(h => h === 6).length;
+    counts.largeDrawers += module.additions.drawers.filter(h => h === 10).length;
+  }
+  return counts;
+}
+
 export function getTowerPartCounts(code, height = 84, pantry, width) {
   const normalized = getLayoutCode({ code }, height);
   const adjustableShelves = adjustableShelfCount(normalized, height);
@@ -100,12 +110,7 @@ export function buildDetailedReachInParts(modules = [], height = 84) {
     const towerHeight = getTowerHeight(module, height);
     const code = getLayoutCode(module, towerHeight);
     const width = numberValue(module.width);
-    const counts = getTowerPartCounts(code, towerHeight, module.pantry, width);
-    if (module.additions) {
-      counts.adjustableShelves += module.additions.shelves;
-      counts.smallDrawers += module.additions.drawers.filter(h => h === 6).length;
-      counts.largeDrawers += module.additions.drawers.filter(h => h === 10).length;
-    }
+    const counts = getModulePartCounts(code, towerHeight, module, width);
     towerCount += 1;
 
     addPart(parts, `FS-${width}-14-W`, `Fixed shelf ${width}" x 14"`, counts.fixedShelves, code === 'HS' ? `Fixed shelves for ${width}" HS bays: top frame and shelf directly below the hanging section.` : `Fixed shelves for ${width}" bays.`, 'Shelves');
@@ -146,7 +151,7 @@ export function buildDetailedWalkInParts(room = {}, runs = {}) {
     modules.forEach((module) => {
       const code = getLayoutCode(module, towerHeight);
       const width = numberValue(module.width);
-      const counts = getTowerPartCounts(code, towerHeight, module.pantry, width);
+      const counts = getModulePartCounts(code, towerHeight, module, width);
 
       addPart(parts, `FS-${width}-14-W`, `Fixed shelf ${width}" x 14"`, counts.fixedShelves, code === 'HS' ? `Fixed shelves for ${width}" HS bays: top frame and shelf directly below the hanging section.` : `Fixed shelves for ${width}" bays.`, 'Shelves');
       addPart(parts, `SH-${width}-14-W`, `Adjustable shelf ${width}" x 14"`, counts.adjustableShelves, code === 'HS' ? `Adjustable shelves for ${width}" HS bays: lower shelves including the bottom shelf above the toe kick.` : `Adjustable shelves for ${width}" bays.`, 'Shelves');
