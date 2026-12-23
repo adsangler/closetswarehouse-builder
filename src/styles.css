@@ -323,3 +323,7 @@ html[data-embedded-planner="true"] .h-screen {
   border-top: 3px solid #0f766e;
 }
 .pantry-viewport:has(.pantry-clearance) .pantry-bay {box-sizing: content-box}
+
+@media (max-width: 480px) {
+  .pantry-viewport { --pantry-scale-limit: 3.1px; }
+}
